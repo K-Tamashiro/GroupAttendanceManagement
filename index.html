@@ -1,0 +1,3366 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      max-width: 1160px;
+      margin: auto;
+      padding: 12px;
+      background: #edf3f6;
+      color: #143547;
+      font: 16px system-ui;
+    }
+    header,
+    nav,
+    form {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    header,
+    nav {
+      justify-content: space-between;
+    }
+    header {
+      padding: 20px;
+      background: #10344a;
+      color: white;
+      border-radius: 13px;
+    }
+    strong {
+      color: #85e8d1;
+      letter-spacing: 2px;
+    }
+    section,
+    details {
+      background: white;
+      border-radius: 13px;
+      padding: 14px;
+      margin: 12px 0;
+    }
+    input,
+    button,
+    select {
+      border: 1px solid #ccdade;
+      border-radius: 8px;
+      background: white;
+      color: inherit;
+      padding: 10px;
+      font: inherit;
+      min-width: 0;
+      max-width: 100%;
+    }
+    input {
+      flex: 1 1 120px;
+    }
+    button,
+    summary {
+      cursor: pointer;
+      font-weight: bold;
+    }
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+      text-align: center;
+      margin-top: 15px;
+    }
+    #grid button {
+      padding: 4px 0;
+      min-height: 58px;
+      border: none;
+      position: relative;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .practice {
+      background: #d5f5ed;
+    }
+    .on,
+    button:hover {
+      background: #06746c;
+      color: white;
+    }
+    small {
+      display: block;
+      font-size: 12px;
+    }
+    form {
+      margin: 12px 0;
+    }
+    article {
+      padding: 10px 0;
+      border-top: 1px solid #dce7ea;
+    }
+    p,
+    article {
+      overflow-wrap: anywhere;
+    }
+    #msg {
+      color: #00665d;
+      font-weight: bold;
+    }
+    #msg:empty {
+      display: none;
+    }
+    #msg:not(:empty) {
+      padding: 10px;
+      background: #e2f7ee;
+      margin-top: 10px;
+      border-radius: 8px;
+    }
+    #items button {
+      display: flow-root;
+      text-align: left;
+      width: 100%;
+      margin: 8px 0;
+      padding: 12px;
+      overflow-wrap: anywhere;
+    }
+    #items small {
+      margin-top: 4px;
+      font-size: 14px;
+    }
+    #grid small {
+      font-size: 11px;
+    }
+    #hours {
+      flex-basis: 230px;
+    }
+    #chairs {
+      margin: 16px 0;
+      border: 1px solid #95b4ca;
+      border-radius: 14px;
+      overflow: hidden;
+      background: white;
+    }
+    .chairHead,
+    .panelHead {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px 10px;
+      justify-content: space-between;
+      align-items: center;
+      padding: 11px 16px;
+      color: white;
+      font-size: 16px;
+    }
+    .chairHead,
+    .blueHead {
+      background: #154360;
+    }
+    .greenHead {
+      background: #0b5e55;
+    }
+    .chairHead strong {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0;
+      font-size: 14px;
+      color: #c7e6f5;
+    }
+    .emptyNote {
+      margin: 0;
+      padding: 12px 14px;
+      color: #5b7282;
+      font-size: 14px;
+    }
+    .chairRow {
+      display: grid;
+      grid-template-columns: 56px minmax(0, 1fr);
+      gap: 10px;
+      padding: 7px 10px;
+      border-bottom: 1px solid #dfebec;
+      align-items: center;
+    }
+    .partBadge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 44px;
+      padding: 4px 6px;
+      border-radius: 6px;
+      background: #e3f2f0;
+      color: #0b5e55;
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+    }
+    .guestBadge {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-right: 4px;
+      vertical-align: middle;
+    }
+    .guestBadge.visitor {
+      background: #e1f5e8;
+      color: #0e6334;
+      border: 1px solid #8fd1a8;
+    }
+    .guestBadge.ext {
+      background: #efe6fb;
+      color: #572496;
+      border: 1px solid #c6a5ef;
+    }
+    .chairRow span {
+      overflow-wrap: anywhere;
+    }
+    .chairPlayer {
+      display: inline-block;
+      max-width: 100%;
+      vertical-align: middle;
+    }
+    #chairs small {
+      padding: 9px;
+      color: #405862;
+      background: #eff8f6;
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+    #right {
+      min-width: 0;
+      background: transparent;
+      padding: 0;
+      scroll-margin-top: 6px;
+      outline: none;
+    }
+    #when {
+      font-size: 19px;
+      color: white;
+    }
+    h2 {
+      font-size: 15px;
+      margin: 12px 0 6px;
+      color: #456272;
+    }
+    #info {
+      font-weight: bold;
+      line-height: 1.6;
+      color: #163f5e;
+      margin: 10px 0;
+    }
+    #count {
+      font-size: 14px;
+      line-height: 1.9;
+      padding: 0 6px;
+    }
+    #count:empty {
+      display: none;
+    }
+    #chairList {
+      line-height: 1.8;
+    }
+    #agenda {
+      border: 1px solid #9bc9be;
+      border-radius: 14px;
+      padding: 0 14px 14px;
+      overflow: hidden;
+    }
+    #agenda nav {
+      margin: 0 -14px 10px;
+      padding: 10px 14px;
+      background: #0b5e55;
+      color: white;
+    }
+    #agendaTitle {
+      font-size: 16px;
+    }
+    #agendaCount {
+      color: #cfece5;
+      margin-right: auto;
+    }
+    #attendAll {
+      font-size: 13px;
+      padding: 6px 11px;
+      background: white;
+      color: #075851;
+      border-color: #b7e2d7;
+    }
+    #attendAll:hover:not(:disabled) {
+      background: #dff5ef;
+      color: #05443e;
+    }
+    #attendAll:disabled {
+      background: #ffffff29;
+      color: #cbe6df;
+      border-color: #ffffff40;
+      cursor: default;
+    }
+    #add {
+      border: 1px solid #9bc9be;
+      border-radius: 14px;
+      padding: 0;
+      overflow: hidden;
+    }
+    #add > summary {
+      background: #0b5e55;
+      color: white;
+      padding: 11px 16px;
+      font-size: 16px;
+    }
+    #add > summary:hover {
+      background: #094d46;
+    }
+    #add > #eventForm {
+      margin: 0;
+      padding: 14px;
+    }
+    #batchNotice:not(:empty) {
+      margin-bottom: 10px;
+      color: #143547;
+    }
+    #dates {
+      container-type: inline-size;
+    }
+    #dates button {
+      display: grid;
+      grid-template-columns: 72px 112px minmax(0, 1fr) auto;
+      align-items: center;
+      text-align: left;
+      width: 100%;
+      border: 0;
+      border-top: 1px solid #dfe8ec;
+      border-radius: 0;
+      padding: 10px 5px;
+      font-size: 14px;
+      gap: 4px;
+    }
+    #dates small {
+      font-weight: 400;
+      margin-top: 2px;
+    }
+    #dates .guestLine {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      grid-column: 1 / -1;
+      grid-row: 3;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.5;
+      margin-top: 2px;
+    }
+    #dates .guestGroup {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      max-width: 100%;
+    }
+    #dates .guestVenue {
+      margin-top: 0;
+    }
+    @container (width > 420px) {
+      #dates .withGuests > :not(.guestLine) {
+        grid-row: 1 / 3;
+      }
+    }
+    #dates .withGuests .replyTag {
+      grid-column: -2;
+      grid-row: 1 / 3;
+    }
+    #dates button span {
+      overflow-wrap: anywhere;
+    }
+    #dates time {
+      overflow-wrap: anywhere;
+      font-weight: 500;
+      font-variant-numeric: tabular-nums;
+    }
+    #dates .on {
+      border-radius: 7px;
+    }
+    #dates button:not(.on):hover {
+      background: #e6f5f2;
+      color: #143547;
+    }
+    #dates button:not(.on) .sun {
+      color: #b33842;
+    }
+    #dates button:not(.on) .sat {
+      color: #245cac;
+    }
+    #dates .replyTag {
+      justify-self: end;
+      white-space: nowrap;
+      border-radius: 999px;
+      font-size: 12px;
+      padding: 4px 9px;
+    }
+    @container (max-width: 420px) {
+      #dates button {
+        grid-template-columns: minmax(5.5em, max-content) minmax(0, 1fr) auto;
+      }
+      #dates button > b {
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      #dates button > time {
+        grid-column: 2;
+        grid-row: 1;
+      }
+      #dates button > span:not(.replyTag) {
+        grid-column: 2;
+        grid-row: 2;
+      }
+      #dates .guestVenue {
+        display: inline;
+        margin-left: 8px;
+      }
+      #dates .replyTag {
+        grid-column: 3;
+        grid-row: 1 / 3;
+      }
+    }
+    dialog {
+      width: min(480px, 94%);
+      border: 0;
+      border-radius: 14px;
+      color: #143547;
+      padding: 22px;
+    }
+    dialog::backdrop {
+      background: #102f4577;
+    }
+    #newMember {
+      display: grid;
+      grid-template-columns: 5.5em minmax(0, 1fr);
+      gap: 8px;
+      width: 100%;
+    }
+    #newMember input {
+      min-width: 0;
+      width: 100%;
+    }
+    #memberPart {
+      padding-inline: 6px;
+    }
+    #roleForm label.memberField,
+    #setupMemberForm label.memberField {
+      display: grid;
+      gap: 5px;
+      width: 100%;
+      min-width: 0;
+      margin: 3px 0;
+      font-size: 14px;
+      font-weight: bold;
+    }
+    #deleteMember {
+      color: #a52b27;
+      background: #fff1ef;
+      margin-left: auto;
+    }
+    .memberPicker {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      width: 100%;
+    }
+    #person {
+      flex: 1 1 0;
+      min-width: 0;
+      text-overflow: ellipsis;
+    }
+    #startMember {
+      flex: none;
+      white-space: nowrap;
+      font-size: 14px;
+    }
+    #memberLevel,
+    #preview {
+      width: 100%;
+      min-width: 0;
+    }
+    #checks {
+      display: grid;
+      grid-template-columns: repeat(4, auto);
+      gap: 6px;
+      width: 100%;
+    }
+    #checks label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      min-height: 44px;
+      padding: 6px 4px;
+      cursor: pointer;
+      background: #edf5f5;
+      border-radius: 6px;
+      font-size: 14px;
+    }
+    #checks label:has(:checked) {
+      background: #d4f2e9;
+      box-shadow: inset 0 0 0 1px #06746c;
+    }
+    #checks input {
+      flex: none;
+      margin: 0;
+      width: 16px;
+      height: 16px;
+      padding: 0;
+      accent-color: #06746c;
+    }
+    #preview {
+      font-size: 14px;
+      line-height: 1.8;
+    }
+    #notice {
+      color: #06746c;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #ident {
+      font-size: 13px;
+    }
+    #secret {
+      width: 100%;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 13px;
+    }
+    #account {
+      border-top: 1px solid #ccd9dc;
+      padding-top: 8px;
+    }
+    #account button {
+      font-size: 14px;
+    }
+    #login {
+      max-width: 480px;
+      margin: 24px auto;
+      padding: 20px;
+    }
+    #loginForm {
+      display: grid;
+      gap: 10px;
+    }
+    #loginForm label {
+      font-size: 14px;
+      font-weight: bold;
+    }
+    #loginForm input {
+      width: 100%;
+      font-size: 16px;
+    }
+    #loginForm small {
+      color: #476477;
+      line-height: 1.5;
+    }
+    .loginDemoBox {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid #dce7ea;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .loginDemoBox small {
+      color: #476477;
+      flex: 1 1 200px;
+      line-height: 1.5;
+    }
+    header button {
+      color: #10344a;
+      background: #fff;
+    }
+    header button:hover,
+    header button:focus-visible {
+      color: #fff;
+      background: #06746c;
+      border-color: #85e8d1;
+    }
+    #clock {
+      width: 100%;
+      background: #eff6f7;
+      padding: 10px;
+      border-radius: 10px;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    #range {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 183px), 1fr));
+      gap: 12px;
+      width: 100%;
+    }
+    .clockPair b {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 5px;
+    }
+    .clockPair div {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 14px;
+    }
+    .clockPair select {
+      padding: 10px 4px;
+      font-size: 17px;
+      flex: 1;
+      min-width: 56px;
+      font-variant-numeric: tabular-nums;
+    }
+    #guestPanel {
+      flex: 1 0 100%;
+      min-width: 0;
+      background: #eff8f6;
+      border-radius: 10px;
+      padding: 12px;
+    }
+    #guestPanel small {
+      margin: 5px 0 10px;
+      line-height: 1.6;
+    }
+    .guestRow {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      background: white;
+      border: 1px solid #c1dcd9;
+      border-radius: 8px;
+      padding: 10px;
+      margin: 10px 0;
+      font-size: 13px;
+    }
+    .guestRow nav {
+      grid-column: 1 / -1;
+    }
+    .guestRow button {
+      padding: 4px 9px;
+    }
+    .guestRow input,
+    .guestRow select {
+      display: block;
+      width: 100%;
+      margin-top: 4px;
+      padding: 8px;
+      font-size: 16px;
+    }
+    #clockErr {
+      color: #a12829;
+      font-size: 14px;
+    }
+    #clockErr:empty {
+      display: none;
+    }
+    #clock .presets {
+      display: flex;
+      width: 100%;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .presets button {
+      flex: 1;
+      color: #075752;
+      border-color: #72b1ac;
+      background: white;
+      white-space: nowrap;
+    }
+    .presets button:hover {
+      background: #066760;
+      color: white;
+    }
+    #hint {
+      width: 100%;
+    }
+    #replyGuide {
+      font-size: 14px;
+      line-height: 1.6;
+      margin: 6px 0;
+      color: #415a6a;
+    }
+    #items .itemSide {
+      float: right;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      margin-left: 8px;
+    }
+    #items .replyTag {
+      margin-left: 0;
+    }
+    #items .itemGuests {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .replyTag {
+      padding: 4px 7px;
+      font-size: 13px;
+      border-radius: 6px;
+      background: #edf1f4;
+      color: #415262;
+      margin-left: 5px;
+    }
+    .replyTag[data-state="○"] {
+      background: #d9fae6;
+      color: #105939;
+    }
+    .replyTag[data-state="×"] {
+      background: #ffe5e5;
+      color: #933034;
+    }
+    .replyTag[data-state="△"] {
+      background: #fff0c5;
+      color: #785600;
+    }
+    #dayBlock,
+    #replyBlock {
+      background: white;
+      border-radius: 14px;
+      padding: 0 16px 16px;
+      overflow: hidden;
+    }
+    #dayBlock {
+      border: 1px solid #9bc9be;
+    }
+    #dayBlock .panelHead {
+      margin: 0 -16px 10px;
+      justify-content: flex-start;
+      gap: 10px;
+    }
+    #dayBlock h2 {
+      color: #d6f2eb;
+      margin: 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    #items .emptyNote {
+      padding: 6px 2px;
+    }
+    #items button:not(.on) {
+      background: #d4f2e9;
+      color: #12453e;
+      border: 1px solid #71bbab;
+    }
+    #items button:not(.on):hover {
+      background: #b9e6dc;
+    }
+    #items button.on {
+      background: #066960;
+      color: white;
+      border: 1px solid #05564e;
+    }
+    #items button.on:before {
+      content: "✓ ";
+      font-weight: 700;
+    }
+    #replyBlock {
+      margin-top: 16px;
+      border: 1px solid #95b4ca;
+      container-type: inline-size;
+    }
+    #replyBlock h3 {
+      margin: 0 -16px 10px;
+      padding: 11px 16px;
+      background: #154360;
+      color: white;
+      font-size: 16px;
+    }
+    #answer {
+      margin-bottom: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 7.5em 7em;
+      grid-template-areas: "who status save" "memo memo save";
+      align-items: stretch;
+    }
+    #answer[hidden] {
+      display: none;
+    }
+    #answer select,
+    #answer input {
+      width: 100%;
+      min-height: 44px;
+    }
+    #who {
+      grid-area: who;
+    }
+    #status {
+      grid-area: status;
+    }
+    #memo {
+      grid-area: memo;
+    }
+    #answer .on {
+      grid-area: save;
+      background: #103f60;
+      padding: 6px;
+    }
+    @container (max-width: 440px) {
+      #answer {
+        grid-template-columns: minmax(0, 1fr) 6.5em;
+        grid-template-areas: "who save" "status save" "memo memo";
+      }
+      #answer select {
+        padding-inline: 5px;
+      }
+    }
+    #people {
+      background: white;
+      border-radius: 14px;
+      border: 1px solid #95b4ca;
+      overflow: hidden;
+      margin-top: 16px;
+    }
+    #people article {
+      padding: 10px;
+    }
+    #people details {
+      margin: 0;
+      border-radius: 0;
+      padding: 12px 14px;
+      border-top: 1px solid #dfebec;
+    }
+    #people details:first-child {
+      border-top: 0;
+    }
+    #tools button {
+      font-size: 14px;
+      padding: 7px 10px;
+    }
+    .headerActions {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    #demoStart,
+    #loginDemoBtn {
+      background: #f5b027;
+      color: #3b2200;
+      border-color: #d68910;
+    }
+    #demoStart:hover,
+    #demoStart:focus-visible,
+    #loginDemoBtn:hover,
+    #loginDemoBtn:focus-visible {
+      background: #e09112;
+      color: #fff;
+      border-color: #ffd37a;
+    }
+    .masterRow {
+      display: flex;
+      align-items: stretch;
+      gap: 6px;
+      width: 100%;
+    }
+    .masterRow select {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .masterBtn {
+      flex: none;
+      white-space: nowrap;
+      font-size: 13px;
+      padding: 8px 10px;
+      color: #075752;
+      background: #eff8f6;
+      border-color: #72b1ac;
+    }
+    .masterBtn:hover {
+      background: #066760;
+      color: white;
+    }
+    #masterDialog {
+      width: min(94vw, 520px);
+    }
+    #masterDialog small {
+      display: block;
+      color: #476477;
+      line-height: 1.5;
+      margin: 8px 0 10px;
+    }
+    #masterRows {
+      display: grid;
+      gap: 6px;
+      max-height: 46vh;
+      overflow-y: auto;
+      padding: 2px 0;
+    }
+    .masterItem {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto auto;
+      gap: 5px;
+      align-items: center;
+    }
+    .masterItem input {
+      min-width: 0;
+      width: 100%;
+      padding: 7px 8px;
+      font-size: 15px;
+    }
+    .masterItem button {
+      padding: 6px 8px;
+      font-size: 13px;
+      min-width: 34px;
+    }
+    .masterItem .masterDel {
+      color: #a52b27;
+      background: #fff1ef;
+    }
+    .masterAdd {
+      display: flex;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .masterAdd input {
+      flex: 1 1 0;
+      min-width: 0;
+      font-size: 15px;
+    }
+    .masterAdd button {
+      flex: none;
+      white-space: nowrap;
+      font-size: 14px;
+    }
+    .masterActions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #d8e5ea;
+    }
+    #masterNotice {
+      color: #06746c;
+      font-size: 14px;
+    }
+    #grid button:disabled {
+      cursor: default;
+      opacity: 1;
+      background: white;
+      color: #647581;
+      box-shadow: none;
+    }
+    #grid .holiday {
+      font-size: 10px;
+      line-height: 1.2;
+      margin: 2px 0;
+    }
+    #grid .redDay,
+    #grid button.redDay:disabled {
+      color: #bf2537;
+    }
+    #grid .blueDay,
+    #grid button.blueDay:disabled {
+      color: #1757b3;
+    }
+    #grid button.on,
+    #grid button:enabled:hover {
+      background: #e0f7f1;
+    }
+    #grid button.on {
+      background: #ccebf8;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    #grid button[aria-current="date"] {
+      outline: 3px solid #ffca16;
+      outline-offset: -1px;
+    }
+    #grid button[data-reply]::before,
+    #grid button[data-reply="mixed"]::after {
+      content: "";
+      position: absolute;
+      inset: 2px;
+      border-radius: 6px;
+      border: 3px solid #149052;
+      pointer-events: none;
+    }
+    #grid button[data-reply="absent"]::before,
+    #grid button[data-reply="mixed"]::after {
+      border-color: #87939d;
+    }
+    #grid button[data-reply="mixed"]::after {
+      clip-path: inset(0 0 0 50%);
+    }
+    #grid button.on:not(.redDay):not(.blueDay),
+    #grid button:enabled:hover:not(.redDay):not(.blueDay) {
+      color: #064f49;
+    }
+    #grid button:enabled small:not(.holiday) {
+      color: #075b53;
+    }
+    /* 初回セットアップカード */
+    #setupCard {
+      max-width: 780px;
+      margin: 18px auto;
+      padding: 20px;
+      border: 2px solid #0b5e55;
+    }
+    .setupLead {
+      margin: 6px 0 16px;
+      color: #415a6a;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+    .setupStep {
+      border: 1px solid #cde0e5;
+      border-radius: 12px;
+      padding: 14px;
+      margin: 12px 0;
+      background: #f9fcfd;
+    }
+    .setupStep.done {
+      border-color: #7cc9ae;
+      background: #f1fbf7;
+    }
+    .setupStepHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+    .setupBadge {
+      font-size: 12px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-weight: 700;
+      background: #eef3f5;
+      color: #48606f;
+    }
+    .setupStep.done .setupBadge {
+      background: #d3f4e3;
+      color: #0b643b;
+    }
+    .codeDisplay {
+      display: grid;
+      gap: 6px;
+      margin-top: 10px;
+      padding: 10px;
+      background: white;
+      border: 1px solid #b5d5ce;
+      border-radius: 8px;
+    }
+    .codeRow {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .codeRow input {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 13px;
+    }
+    .setupMemberGrid {
+      display: grid;
+      grid-template-columns: 7em minmax(0, 1fr) 11em auto;
+      gap: 8px;
+      width: 100%;
+      align-items: end;
+    }
+    .setupMemberList {
+      margin-top: 12px;
+      display: grid;
+      gap: 8px;
+    }
+    .setupMemberItem {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: white;
+      border: 1px solid #d5e4e8;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+    }
+    .setupStartBar {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid #d8e5ea;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    #startAppBtn:disabled {
+      background: #c8d6dc;
+      color: #5e7380;
+      border-color: #b7c8cf;
+      cursor: not-allowed;
+    }
+    #headerToggle {
+      display: none;
+    }
+    #headerDetails,
+    #desktopTitle {
+      display: contents;
+    }
+    @media (max-width: 760px) {
+      main {
+        display: block;
+      }
+      #grid button {
+        min-height: 42px;
+      }
+      #left section {
+        padding: 10px;
+      }
+      body {
+        padding: 8px;
+      }
+      #items button {
+        padding: 10px;
+      }
+      #answer select,
+      #answer button {
+        min-height: 44px;
+      }
+      #answer {
+        grid-template-columns: minmax(0, 1fr) 6.5em;
+        grid-template-areas: "who save" "status save" "memo memo";
+      }
+      #dayBlock {
+        padding: 0 12px 12px;
+      }
+      #dayBlock .panelHead {
+        margin: 0 -12px 10px;
+      }
+      #replyBlock {
+        margin-top: 14px;
+      }
+      header {
+        padding: 0;
+      }
+      #desktopTitle {
+        display: none;
+      }
+      #headerToggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 44px;
+        padding: 10px 14px;
+        color: white;
+        background: transparent;
+        border: 0;
+        border-radius: 13px;
+        font-size: clamp(13px, 4vw, 16px);
+      }
+      #headerToggle::after {
+        content: '';
+        margin-left: auto;
+        width: 7px;
+        height: 7px;
+        border: solid #85e8d1;
+        border-width: 0 2px 2px 0;
+        transform: rotate(45deg);
+      }
+      #headerToggle[aria-expanded="true"]::after {
+        transform: rotate(225deg);
+      }
+      #headerDetails {
+        display: none;
+      }
+      #headerToggle[aria-expanded="true"] + #headerDetails {
+        display: flex;
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        padding: 0 14px 12px;
+      }
+      #ident {
+        flex-basis: 100%;
+      }
+      .headerActions {
+        margin-left: 0;
+      }
+      .setupMemberGrid {
+        grid-template-columns: 1fr;
+      }
+    }
+    @media (max-width: 480px) {
+      #agenda {
+        padding: 0 12px 12px;
+      }
+      #agenda nav {
+        margin: 0 -12px 10px;
+        padding: 10px 12px;
+      }
+      #settings {
+        padding: 14px;
+      }
+      #checks {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      #checks label {
+        justify-content: flex-start;
+        padding-inline: 6px;
+      }
+      #startMember {
+        padding-inline: 7px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <span id="desktopTitle"><b><strong id="orgBadge">GAM</strong>　<span id="orgNameText">練習出欠管理</span></b><span id="appTitleText">練習出欠</span></span>
+    <button id="headerToggle" type="button" aria-expanded="false" aria-controls="headerDetails">
+      <strong id="mobileOrgBadge">GAM</strong> <span id="mobileTitleText">練習出欠管理</span>
+    </button>
+    <div id="headerDetails">
+      <small id="ident"></small>
+      <div class="headerActions">
+        <button id="demoStart" type="button">デモ</button>
+        <button hidden id="thisMonth" type="button">当月</button>
+        <button hidden id="reloadData" type="button">最新読込</button>
+        <button hidden id="manage" type="button" disabled>団員設定</button>
+      </div>
+    </div>
+  </header>
+
+  <section id="demoBar" hidden style="background:#fff3d2;border:1px solid #e5bd65">
+    <nav>
+      <b>体験デモ ｜ 架空団員（全パート）・練習予定（日曜 09:00〜12:00 生涯学習センター）</b>
+      <select id="demoLevel" aria-label="デモの操作範囲">
+        <option value="団員">団員</option>
+        <option value="予定管理者">予定管理者</option>
+        <option value="管理者">システム管理者</option>
+      </select>
+      <button id="demoEnd" type="button">デモを終了</button>
+    </nav>
+    <small>月の最初の練習日に見学者（Cl 1名）、月末の練習日にエキストラ（Pe 2名）を自動生成しています。変更はデモ終了時にすべてクリアされ通常に戻ります。</small>
+  </section>
+
+  <section id="login">
+    <form id="loginForm" method="post" autocomplete="on">
+      <label for="username">ログインID（パスワード保存用）</label>
+      <input id="username" name="username" type="text" autocomplete="username"
+        autocapitalize="none" spellcheck="false" value="gam-administrator" aria-describedby="usernameHint">
+      <small id="usernameHint"></small>
+      <label for="current-password">ログインコード（パスワード）</label>
+      <input id="current-password" name="password" type="password" required
+        autocomplete="current-password" autocapitalize="none" spellcheck="false" enterkeyhint="go">
+      <small id="passwordHint"></small>
+      <button type="submit" class="on">ログイン</button>
+    </form>
+    <p id="reason"></p>
+    <div class="loginDemoBox">
+      <small>ログインせずに架空データ（全パート・日曜練習・見学者・エキストラ）で動作を体験できます。</small>
+      <button type="button" id="loginDemoBtn">デモを開始</button>
+    </div>
+  </section>
+
+  <section id="setupCard" hidden>
+    <nav>
+      <b>初回セットアップ（システム管理者）</b>
+      <span id="setupNotice" style="color:#06746c;font-size:14px;font-weight:bold" role="status"></span>
+    </nav>
+    <p class="setupLead">
+      利用を開始する前に、以下の2つのステップを完了してください。<br>
+      ① システム管理者の新しいログインコードを発行する（初期パスワード <code>gam1234</code> は無効になります）<br>
+      ② 最初の団員を1名以上登録し、ログインID（コード）を発行する
+    </p>
+
+    <div id="setupStep1" class="setupStep">
+      <div class="setupStepHead">
+        <b>ステップ1：システム管理者のログインコード発行</b>
+        <span id="setupStep1Badge" class="setupBadge">未完了</span>
+      </div>
+      <small>パスワード保存用ID：<code>gam-administrator</code></small>
+      <div style="margin-top:8px">
+        <button type="button" id="setupIssueAdmin" class="on">新しいログインコードを発行</button>
+      </div>
+      <div id="setupAdminCodeBox" class="codeDisplay" hidden>
+        <small><b>発行済み（このコードは必ず控えてください。以降、初期パスワード gam1234 は使用できません）</b></small>
+        <div class="codeRow">
+          <span style="font-size:13px;white-space:nowrap">保存用ID: <b>gam-administrator</b></span>
+        </div>
+        <div class="codeRow">
+          <input id="setupAdminSecret" readonly aria-label="システム管理者の発行コード">
+          <button type="button" id="copyAdminSecret">コピー</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="setupStep2" class="setupStep">
+      <div class="setupStepHead">
+        <b>ステップ2：団員を1名以上登録し、ログインID（コード）を発行</b>
+        <span id="setupStep2Badge" class="setupBadge">未完了</span>
+      </div>
+      <form id="setupMemberForm">
+        <div class="setupMemberGrid">
+          <label class="memberField">パート
+            <input id="setupMemberPart" list="partList" placeholder="Cl" maxlength="16" required>
+          </label>
+          <label class="memberField">氏名
+            <input id="setupMemberName" placeholder="山田 太郎" maxlength="24" required>
+          </label>
+          <label class="memberField">操作権限
+            <select id="setupMemberLevel">
+              <option value="団員">団員</option>
+              <option value="予定管理者">予定管理者</option>
+              <option value="システム管理者">システム管理者</option>
+            </select>
+          </label>
+          <button type="submit" class="on">団員を追加</button>
+        </div>
+      </form>
+      <div id="setupMemberCodeBox" class="codeDisplay" hidden>
+        <small id="setupMemberCodeLabel"></small>
+        <div class="codeRow">
+          <input id="setupMemberSecret" readonly aria-label="団員の発行コード">
+          <button type="button" id="copyMemberSecret">コピー</button>
+        </div>
+      </div>
+      <div id="setupMemberList" class="setupMemberList"></div>
+    </div>
+
+    <div class="setupStartBar">
+      <small id="setupStartHint">ステップ1・ステップ2を完了するとスタートできます。</small>
+      <button type="button" id="startAppBtn" class="on" disabled>利用を開始する（スタート）</button>
+    </div>
+  </section>
+
+  <datalist id="partList"></datalist>
+
+  <dialog id="settings">
+    <nav>
+      <b>団員設定</b>
+      <button id="closeRoles" type="button">閉じる</button>
+    </nav>
+    <p id="roleHint">役職は兼任できます。</p>
+    <form id="roleForm">
+      <div class="memberPicker">
+        <select id="person" aria-label="設定する団員"></select>
+        <button type="button" id="startMember">＋ 団員を追加</button>
+      </div>
+      <div id="newMember" hidden>
+        <label class="memberField">パート<input id="memberPart" list="partList" placeholder="パート名" maxlength="16" required></label>
+        <label class="memberField">氏名<input id="memberName" maxlength="24" required></label>
+      </div>
+      <label class="memberField">操作権限
+        <select id="memberLevel">
+          <option value="団員">団員（本人の出欠のみ）</option>
+          <option value="予定管理者">予定管理者（スケジュール編集可）</option>
+          <option value="システム管理者">システム管理者（予定編集・代理回答・団員管理）</option>
+        </select>
+      </label>
+      <div id="checks"></div>
+      <p id="preview"></p>
+      <button class="on" id="saveMember" type="submit">設定を保存</button>
+      <button type="button" id="deleteMember">団員を削除</button>
+      <span id="notice" role="status"></span>
+    </form>
+    <div id="account">
+      <b>ログインコード</b>
+      <p id="cred"></p>
+      <button id="issue" type="button">コードを発行・再発行</button>
+      <button id="revoke" type="button">失効</button>
+      <input id="secret" readonly hidden aria-label="発行コード">
+    </div>
+  </dialog>
+
+  <dialog id="masterDialog">
+    <nav>
+      <b id="masterTitle"></b>
+      <button type="button" id="closeMaster">閉じる</button>
+    </nav>
+    <small>順番の入れ替え・名称の編集・追加・削除ができます。保存すると一覧とスプレッドシートへ即座に反映されます。</small>
+    <div id="masterRows"></div>
+    <div class="masterAdd">
+      <input id="masterNewItem" placeholder="新しい項目を追加">
+      <button type="button" id="addMasterItem">＋ 追加</button>
+    </div>
+    <div class="masterActions">
+      <button type="button" class="on" id="saveMaster">保存</button>
+      <span id="masterNotice" role="status"></span>
+    </div>
+  </dialog>
+
+  <main id="app" hidden>
+    <div id="left">
+      <section>
+        <nav>
+          <button type="button" onclick="move(-1)">‹ 前月</button>
+          <b id="month"></b>
+          <button type="button" onclick="move(1)">翌月 ›</button>
+        </nav>
+        <div id="grid"></div>
+      </section>
+      <section id="agenda">
+        <nav>
+          <b id="agendaTitle"></b>
+          <small id="agendaCount"></small>
+          <button type="button" class="on" id="attendAll" disabled>全て参加</button>
+        </nav>
+        <small id="batchNotice" role="status"></small>
+        <div id="dates"></div>
+      </section>
+      <details id="add">
+        <summary>＋ 予定を登録</summary>
+        <form id="eventForm">
+          <input required type="date" id="day">
+          <div class="masterRow">
+            <select id="activity" required aria-label="活動内容">
+              <option value="">活動内容を選択</option>
+            </select>
+            <button type="button" id="editActivities" class="masterBtn">マスター編集</button>
+          </div>
+          <input hidden id="title" placeholder="新しい活動内容・練習テーマ" maxlength="100">
+          <div id="clock">
+            <label>時間設定
+              <select id="kind">
+                <option>時刻指定</option>
+                <option>午前</option>
+                <option>午後</option>
+                <option>時刻未定</option>
+                <option>自由入力</option>
+              </select>
+            </label>
+            <div class="presets" id="timePresets"></div>
+            <div id="range">
+              <div class="clockPair">
+                <b>開始</b>
+                <div><select id="fromH" aria-label="開始時"></select> 時 <select id="fromM" aria-label="開始分"></select> 分</div>
+              </div>
+              <div class="clockPair">
+                <b>終了（任意）</b>
+                <div><select id="toH" aria-label="終了時"></select> 時 <select id="toM" aria-label="終了分"></select> 分</div>
+              </div>
+            </div>
+            <input hidden id="hours" maxlength="40" placeholder="時間を入力">
+            <small id="hint">終了が未定の場合は、終了時を「--」にしてください。</small>
+            <small id="clockErr" role="alert"></small>
+          </div>
+          <div class="masterRow">
+            <select id="venue" aria-label="練習場所・会場">
+              <option value="">場所（未定）</option>
+            </select>
+            <button type="button" id="editVenues" class="masterBtn">マスター編集</button>
+          </div>
+          <input hidden id="place" placeholder="新しい場所" maxlength="60">
+          <div id="guestPanel">
+            <nav><b>ゲスト参加</b><b id="guestTotal" aria-live="polite">0名</b></nav>
+            <small>見学・EXT（エキストラ）は1人につき1行追加してください。楽器は必須、名前と性別は任意です。名前は団員にも表示されます。</small>
+            <div id="guestRows"></div>
+            <div class="presets">
+              <button type="button" id="addVisitor">＋ 見学を追加</button>
+              <button type="button" id="addExt">＋ EXTを追加</button>
+            </div>
+            <datalist id="guestParts"></datalist>
+            <template id="guestTemplate">
+              <div class="guestRow">
+                <nav><b></b><button type="button">削除</button></nav>
+                <label>区分<select name="guestType"><option>見学</option><option>EXT</option></select></label>
+                <label>楽器（必須）<input name="guestPart" list="guestParts" placeholder="パート名" maxlength="16" required pattern=".*\S.*"></label>
+                <label>名前（任意）<input name="guestName" maxlength="40" placeholder="氏名（任意）"></label>
+                <label>性別（任意）<select name="guestGender"><option value="">未指定</option><option>男性</option><option>女性</option><option>その他</option></select></label>
+              </div>
+            </template>
+          </div>
+          <button class="on" id="saveEvent" type="submit">登録</button>
+          <button type="button" id="cancelEdit">取消</button>
+        </form>
+      </details>
+    </div>
+
+    <section id="right" tabindex="-1">
+      <div id="dayBlock">
+        <div class="panelHead greenHead">
+          <b id="when"></b>
+          <h2>当日の予定</h2>
+        </div>
+        <div id="replyGuide"></div>
+        <div id="items"></div>
+        <div id="tools" hidden>
+          <button id="edit" type="button">予定を変更</button>
+          <button id="remove" type="button">予定を削除</button>
+        </div>
+      </div>
+      <div id="msg" role="status"></div>
+      <div id="replyBlock">
+        <h3>出欠登録</h3>
+        <p id="info"></p>
+        <form id="answer" hidden>
+          <select required id="who" aria-label="団員名">
+            <option value="">団員名を選択</option>
+          </select>
+          <select id="status" required aria-label="出欠">
+            <option value="" disabled>出欠を選択</option>
+            <option selected>○ 参加</option>
+            <option>× 不参加</option>
+            <option>△ 未定</option>
+            <option>未回答</option>
+          </select>
+          <input id="memo" placeholder="メモ（任意）" maxlength="100">
+          <button class="on" type="submit">出欠を保存</button>
+        </form>
+      </div>
+      <p id="count"></p>
+      <div id="chairs">
+        <div class="chairHead">
+          <b>楽器別の参加者</b>
+          <strong id="chairCounts" aria-live="polite"></strong>
+        </div>
+        <div id="chairList"></div>
+      </div>
+      <div id="people">
+        <div class="panelHead blueHead"><b>回答者・未回答者一覧</b></div>
+        <div id="peopleBody"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const boot = /*__BOOT__*/null;
+    const SYSTEM_ADMIN_NAME = 'システム管理者';
+    const ADMIN_LOGIN_ID = 'gam-administrator';
+    const DEFAULT_DEMO_PARTS = [
+      { section: '木管', part: 'Ob', order: 1 },
+      { section: '木管', part: 'Cl', order: 2 },
+      { section: '木管', part: 'Fl', order: 3 },
+      { section: '木管', part: 'Sx', order: 4 },
+      { section: '金管', part: 'Tu', order: 5 },
+      { section: '金管', part: 'Eu', order: 6 },
+      { section: '金管', part: 'Hr', order: 7 },
+      { section: '金管', part: 'Tb', order: 8 },
+      { section: '金管', part: 'Tp', order: 9 },
+      { section: '打', part: 'Pe', order: 10 },
+    ];
+
+    const $ = (id) => document.getElementById(id);
+    const v = (id) => $(id).value.trim();
+    const iso = (d) => d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' });
+    const week = '日月火水木金土';
+
+    $('headerToggle').onclick = function () {
+      this.setAttribute('aria-expanded', String(this.getAttribute('aria-expanded') !== 'true'));
+    };
+
+    let date = iso(new Date());
+    let data = {};
+    let appConfig = {
+      orgCode: 'GAM',
+      orgName: '練習出欠管理',
+      appTitle: '練習出欠',
+      adminLoginId: ADMIN_LOGIN_ID,
+      setupCompleted: false,
+      adminCodeIssued: false,
+      roles: ['団長', 'パートリーダー', '事務局', '実行委員'],
+      leaderRole: 'パートリーダー',
+      timePresets: ['09:00〜12:00', '13:00〜17:00'],
+    };
+    let original = [];
+    let parts = [];
+    let masterParts = [];
+    let masterActivities = ['練習'];
+    let masterVenues = ['生涯学習センター'];
+    let jobs = [];
+    let boxes = [];
+    let roster = [];
+    let playableRoster = [];
+    let roles = {};
+    let levels = {};
+    let revision = 0;
+    let dayRows = {};
+    let setupStatus = null;
+    let token = '';
+    let actor = {};
+    let editing = null;
+    let loggedIn = false;
+
+    function isSystemAdminEntry(m) {
+      return !m[0] || m[1] === SYSTEM_ADMIN_NAME;
+    }
+
+    function makeGuestBadge(type) {
+      const span = document.createElement('span');
+      span.className = 'guestBadge ' + (type === 'EXT' ? 'ext' : 'visitor');
+      span.textContent = type;
+      return span;
+    }
+
+    function applyConfig(cfg) {
+      if (!cfg) return;
+      appConfig = { ...appConfig, ...cfg };
+      const code = appConfig.orgCode || 'GAM';
+      const orgName = appConfig.orgName || '練習出欠管理';
+      const appTitle = appConfig.appTitle || '練習出欠';
+      const loginId = appConfig.adminLoginId || ADMIN_LOGIN_ID;
+      $('orgBadge').textContent = code;
+      $('mobileOrgBadge').textContent = code;
+      $('orgNameText').textContent = orgName;
+      $('appTitleText').textContent = orgName === appTitle ? '' : appTitle;
+      $('mobileTitleText').textContent = orgName === appTitle ? orgName : orgName + ' ' + appTitle;
+      document.title = orgName === appTitle ? orgName : orgName + ' ' + appTitle;
+      if ($('username') && !$('username').value) $('username').value = loginId;
+      if ($('usernameHint')) {
+        $('usernameHint').textContent =
+          'パスワード保存用IDは「' + loginId + '」を表示しています。団員として複数コードを保存する場合は区別できるIDに変更できます。';
+      }
+      if ($('passwordHint')) {
+        $('passwordHint').textContent = appConfig.adminCodeIssued
+          ? '発行済みのログインコードを入力してください。'
+          : '初回はシステム管理者として初期パスワード「gam1234」でログインしてください。';
+      }
+      $('roleHint').textContent = appConfig.leaderRole
+        ? '役職は兼任できます。' + appConfig.leaderRole + 'は各楽器の先頭に表示します。'
+        : '役職は兼任できます。';
+      if (Array.isArray(cfg.roles)) {
+        jobs = cfg.roles;
+        $('checks').replaceChildren();
+        for (const job of jobs) {
+          const l = document.createElement('label');
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.value = job;
+          l.append(box, job);
+          $('checks').append(l);
+        }
+        boxes = Array.from($('checks').children).map((l) => l.firstChild);
+      }
+      if (Array.isArray(cfg.timePresets)) {
+        $('timePresets').replaceChildren();
+        for (const preset of cfg.timePresets) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = preset;
+          btn.onclick = () => setClock(preset);
+          $('timePresets').append(btn);
+        }
+      }
+    }
+
+    const selectedJobs = () => boxes.filter((c) => c.checked).map((c) => c.value);
+
+    function partRank(part) {
+      if (!part) return -1;
+      const lower = part.toLowerCase();
+      const idx = chairOrder.findIndex((p) => p.toLowerCase() === lower);
+      if (idx >= 0) return idx;
+      const extra = parts.indexOf(part);
+      return chairOrder.length + (extra >= 0 ? extra : 999);
+    }
+
+    function ranked(map) {
+      const leader = appConfig.leaderRole;
+      return original
+        .map(([p, n, j]) => [p, n, (map[n] || [j]).filter(Boolean).join('・')])
+        .sort(
+          (a, b) =>
+            partRank(a[0]) - partRank(b[0]) ||
+            (leader ? Number(b[2].includes(leader)) - Number(a[2].includes(leader)) : 0),
+        );
+    }
+
+    function nameKey(name) {
+      return String(name || '').replace(/\s/g, '');
+    }
+
+    function priority(r) {
+      const i = playableRoster.findIndex((m) => nameKey(m[1]) === nameKey(r.who));
+      return i < 0 ? 999 : i;
+    }
+
+    function applyDirectory(result) {
+      original = result.roster || [];
+      parts = [...new Set(original.map((m) => m[0]).filter(Boolean))];
+      levels = result.levels || {};
+      revision = result.revision || 0;
+      if (result.setup) setupStatus = result.setup;
+      const suggestions = [...new Set([...chairOrder, ...parts])];
+      $('partList').replaceChildren(...suggestions.map((part) => new Option(part, part)));
+      refreshRoles(result.roles || {});
+      renderSetupCard();
+    }
+
+    function refreshRoles(map) {
+      roles = map;
+      roster = ranked(map);
+      playableRoster = roster.filter((m) => !isSystemAdminEntry(m));
+      const prev = v('who');
+      const person = v('person');
+
+      $('who').replaceChildren(new Option('団員名を選択', ''));
+      let group;
+      for (const [part, name, job] of playableRoster) {
+        if (!group || group.label !== part) {
+          group = document.createElement('optgroup');
+          group.label = part;
+          $('who').append(group);
+        }
+        group.append(new Option([part, name, job].filter(Boolean).join('　'), name));
+      }
+
+      $('person').replaceChildren();
+      const adminEntries = roster.filter((m) => isSystemAdminEntry(m));
+      if (adminEntries.length) {
+        const adminGroup = document.createElement('optgroup');
+        adminGroup.label = 'システム管理';
+        for (const [, name] of adminEntries) {
+          adminGroup.append(new Option(name + '（楽器なし）', name));
+        }
+        $('person').append(adminGroup);
+      }
+      for (const el of Array.from($('who').children).slice(1)) {
+        $('person').append(el.cloneNode(true));
+      }
+      $('person').append(new Option('＋ 新規団員', ''));
+
+      if (person && roster.some((m) => m[1] === person)) {
+        $('person').value = person;
+      } else if ($('person').options.length) {
+        $('person').selectedIndex = 0;
+      }
+      $('who').value = playableRoster.some((m) => m[1] === prev) ? prev : '';
+      $('manage').disabled = false;
+    }
+
+    function preview() {
+      const n = v('person');
+      const entry = original.find((m) => m[1] === n);
+      $('notice').textContent = '';
+      if (!entry) {
+        $('preview').textContent = '追加後にログインコードを発行できます。';
+        return;
+      }
+      if (isSystemAdminEntry(entry)) {
+        $('preview').textContent = 'システム管理者アカウント（楽器なし・出欠対象外）。ログインコードの再発行ができます。';
+        return;
+      }
+      const part = entry[0];
+      $('preview').textContent =
+        part +
+        ' の表示順　' +
+        playableRoster
+          .map((m) => [m[0], m[1], m[1] === n ? selectedJobs().join('・') : m[2]])
+          .sort(
+            (a, b) =>
+              partRank(a[0]) - partRank(b[0]) ||
+              (appConfig.leaderRole
+                ? Number(b[2].includes(appConfig.leaderRole)) - Number(a[2].includes(appConfig.leaderRole))
+                : 0),
+          )
+          .filter((m) => m[0] === part)
+          .map((m) => m[1])
+          .join('、');
+    }
+
+    function loadPerson() {
+      const selectedName = v('person');
+      const entry = roster.find((m) => m[1] === selectedName);
+      const isSysAdmin = !!entry && isSystemAdminEntry(entry);
+      const self = actor.name === selectedName;
+      $('newMember').hidden = !!entry;
+      $('startMember').hidden = $('account').hidden = !entry;
+      $('deleteMember').hidden = !entry || self || isSysAdmin;
+      $('memberLevel').disabled = self || isSysAdmin;
+      $('memberLevel').value = entry ? levels[entry[1]] || '団員' : '団員';
+      $('memberName').disabled = $('memberPart').disabled = !!entry;
+      $('memberName').value = $('memberPart').value = '';
+      $('checks').hidden = isSysAdmin;
+      $('saveMember').hidden = isSysAdmin;
+      $('saveMember').textContent = entry ? '設定を保存' : '団員を追加';
+      $('revoke').hidden = isSysAdmin;
+      for (const c of boxes) c.checked = !!entry && !isSysAdmin && entry[2].includes(c.value);
+      if (entry) access('check');
+      preview();
+    }
+
+    $('startMember').onclick = () => {
+      $('person').value = '';
+      loadPerson();
+      $('memberPart').focus();
+    };
+    $('manage').onclick = () => {
+      if (rehearsal) return;
+      if (v('who')) $('person').value = v('who');
+      loadPerson();
+      $('settings').showModal();
+    };
+    $('closeRoles').onclick = () => $('settings').close();
+    $('person').onchange = loadPerson;
+    $('checks').onchange = preview;
+    $('roleForm').onsubmit = (e) => {
+      e.preventDefault();
+      changeMember(v('person') ? 'update' : 'add');
+    };
+    $('deleteMember').onclick = () => {
+      if (confirm(v('person') + ' を削除し、ログインコードを失効させますか？\n出欠記録は残り、同じ氏名で再登録すると以前の回答も表示されます。')) {
+        changeMember('delete');
+      }
+    };
+
+    function changeMember(action) {
+      if (rehearsal) return;
+      const name = v('person') || v('memberName');
+      $('notice').textContent = '保存中…';
+      $('settings').inert = true;
+      google.script.run
+        .withFailureHandler((err) => {
+          $('settings').inert = false;
+          $('notice').textContent = err.message;
+        })
+        .withSuccessHandler((ret) => {
+          $('settings').inert = false;
+          const note = v('memo');
+          const status = v('status');
+          applyDirectory(ret);
+          if (action === 'delete') $('person').selectedIndex = 0;
+          else $('person').value = name;
+          render();
+          if (v('who')) {
+            $('memo').value = note;
+            $('status').value = status;
+          }
+          loadPerson();
+          $('notice').textContent = action === 'delete' ? '削除しました' : '保存しました';
+        })
+        .saveMember(token, {
+          action,
+          name,
+          revision,
+          part: v('memberPart'),
+          level: v('memberLevel'),
+          jobs: selectedJobs(),
+        });
+    }
+
+    function copyText(text, targetBtn) {
+      const done = () => {
+        const orig = targetBtn.textContent;
+        targetBtn.textContent = 'コピー済み';
+        setTimeout(() => {
+          targetBtn.textContent = orig;
+        }, 1500);
+      };
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(done).catch(() => {});
+      }
+    }
+
+    function renderSetupCard() {
+      if (rehearsal || !loggedIn || !actor.admin || !setupStatus || setupStatus.completed) {
+        $('setupCard').hidden = true;
+        return;
+      }
+      $('setupCard').hidden = false;
+      $('app').hidden = true;
+
+      const s1Done = !!setupStatus.adminCodeIssued;
+      const s2Done = setupStatus.regularMemberCount >= 1 && setupStatus.issuedMemberCount >= 1;
+      $('setupStep1').classList.toggle('done', s1Done);
+      $('setupStep1Badge').textContent = s1Done ? '完了' : '未完了';
+      $('setupIssueAdmin').textContent = s1Done ? 'ログインコードを再発行' : '新しいログインコードを発行';
+
+      $('setupStep2').classList.toggle('done', s2Done);
+      $('setupStep2Badge').textContent = s2Done
+        ? '完了（団員 ' + setupStatus.regularMemberCount + '名 / 発行済み ' + setupStatus.issuedMemberCount + '名）'
+        : '団員 ' + setupStatus.regularMemberCount + '名 / 発行済み ' + setupStatus.issuedMemberCount + '名';
+
+      const listEl = $('setupMemberList');
+      listEl.replaceChildren();
+      if (!playableRoster.length) {
+        listEl.append(emptyNote('まだ団員が登録されていません。上のフォームから1名以上追加してください。'));
+      } else {
+        const issuedSet = new Set(setupStatus.issuedMembers || []);
+        for (const [part, name] of playableRoster) {
+          const item = document.createElement('div');
+          item.className = 'setupMemberItem';
+          const info = document.createElement('span');
+          const issued = issuedSet.has(name);
+          info.textContent = part + '　' + name + '（' + (levels[name] || '団員') + '）' + (issued ? ' ｜ コード発行済み' : ' ｜ 未発行');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = issued ? 'コード再発行' : 'ログインID発行';
+          btn.onclick = () => issueMemberCodeFromSetup(name);
+          item.append(info, btn);
+          listEl.append(item);
+        }
+      }
+
+      const canStart = !!setupStatus.canStart;
+      $('startAppBtn').disabled = !canStart;
+      $('setupStartHint').textContent = canStart
+        ? '準備が完了しました。「利用を開始する（スタート）」を押して開始してください。'
+        : !s1Done
+          ? 'まずステップ1でシステム管理者の新しいログインコードを発行してください。'
+          : setupStatus.regularMemberCount < 1
+            ? 'ステップ2で団員を1名以上追加してください。'
+            : '登録した団員の「ログインID発行」を行ってください。';
+    }
+
+    $('setupIssueAdmin').onclick = () => {
+      if (rehearsal) return;
+      $('setupNotice').textContent = '発行中…';
+      $('setupCard').inert = true;
+      google.script.run
+        .withFailureHandler((err) => {
+          $('setupCard').inert = false;
+          $('setupNotice').textContent = err.message;
+        })
+        .withSuccessHandler((r) => {
+          $('setupCard').inert = false;
+          if (r.replacedSelf && r.id) {
+            token = r.id;
+            actor.usingInitialPassword = false;
+          }
+          if (r.setup) setupStatus = r.setup;
+          $('setupAdminCodeBox').hidden = false;
+          $('setupAdminSecret').value = r.id || '';
+          $('setupNotice').textContent = 'システム管理者の新しいログインコードを発行しました';
+          renderSetupCard();
+        })
+        .accessCode(token, SYSTEM_ADMIN_NAME, 'issue');
+    };
+
+    $('copyAdminSecret').onclick = () => {
+      $('setupAdminSecret').select();
+      copyText($('setupAdminSecret').value, $('copyAdminSecret'));
+    };
+
+    $('setupMemberForm').onsubmit = (e) => {
+      e.preventDefault();
+      if (rehearsal) return;
+      const part = v('setupMemberPart');
+      const name = v('setupMemberName');
+      const level = v('setupMemberLevel');
+      if (!part || !name) return;
+      $('setupNotice').textContent = '団員を追加中…';
+      $('setupCard').inert = true;
+      google.script.run
+        .withFailureHandler((err) => {
+          $('setupCard').inert = false;
+          $('setupNotice').textContent = err.message;
+        })
+        .withSuccessHandler((ret) => {
+          $('setupCard').inert = false;
+          $('setupMemberName').value = '';
+          applyDirectory(ret);
+          $('setupNotice').textContent = name + ' を追加しました。続けてログインIDを発行してください。';
+        })
+        .saveMember(token, {
+          action: 'add',
+          name,
+          part,
+          level,
+          jobs: [],
+          revision,
+        });
+    };
+
+    function issueMemberCodeFromSetup(name) {
+      if (rehearsal) return;
+      $('setupNotice').textContent = name + ' のログインコードを発行中…';
+      $('setupCard').inert = true;
+      google.script.run
+        .withFailureHandler((err) => {
+          $('setupCard').inert = false;
+          $('setupNotice').textContent = err.message;
+        })
+        .withSuccessHandler((r) => {
+          $('setupCard').inert = false;
+          if (r.setup) setupStatus = r.setup;
+          $('setupMemberCodeBox').hidden = false;
+          $('setupMemberCodeLabel').textContent = name + ' さんのログインコード（控えて本人に共有してください）';
+          $('setupMemberSecret').value = r.id || '';
+          $('setupNotice').textContent = name + ' のログインコードを発行しました';
+          renderSetupCard();
+        })
+        .accessCode(token, name, 'issue');
+    }
+
+    $('copyMemberSecret').onclick = () => {
+      $('setupMemberSecret').select();
+      copyText($('setupMemberSecret').value, $('copyMemberSecret'));
+    };
+
+    $('startAppBtn').onclick = () => {
+      if (rehearsal) return;
+      $('setupNotice').textContent = '利用開始処理中…';
+      $('setupCard').inert = true;
+      google.script.run
+        .withFailureHandler((err) => {
+          $('setupCard').inert = false;
+          $('setupNotice').textContent = err.message;
+        })
+        .withSuccessHandler((r) => {
+          $('setupCard').inert = false;
+          if (r.setup) setupStatus = r.setup;
+          appConfig.setupCompleted = true;
+          $('setupCard').hidden = true;
+          $('app').hidden = false;
+          render();
+          $('msg').textContent = '初期セットアップが完了しました。練習予定を登録して利用を開始できます。';
+        })
+        .completeSetup(token);
+    };
+
+    $('activity').onchange = () => {
+      const custom = v('activity') === '+';
+      $('title').hidden = !custom;
+      $('title').required = custom;
+    };
+
+    function populateSelect(id, emptyLabel, masterList, dataField) {
+      const select = $(id);
+      const prev = select.value;
+      const names = new Set(masterList);
+      for (const a of Object.values(data).flat()) if (a[dataField]) names.add(a[dataField]);
+      select.replaceChildren(new Option(emptyLabel, ''));
+      for (const name of names) select.add(new Option(name, name));
+      select.add(new Option('その他（直接入力）', '+'));
+      if (prev && (prev === '+' || names.has(prev))) select.value = prev;
+      select.onchange();
+    }
+
+    function activities() {
+      populateSelect('activity', '活動内容を選択', masterActivities, 'title');
+    }
+
+    $('venue').onchange = () => {
+      const custom = v('venue') === '+';
+      $('place').hidden = !custom;
+      $('place').required = custom;
+    };
+
+    function venues() {
+      populateSelect('venue', '場所（未定）', masterVenues, 'place');
+    }
+
+    let masterEditingKind = '';
+    function renderMasterDialogRows(items) {
+      const container = $('masterRows');
+      container.replaceChildren();
+      const maxLen = masterEditingKind === 'activities' ? 100 : 60;
+      items.forEach((value, i) => {
+        const row = document.createElement('div');
+        row.className = 'masterItem';
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.maxLength = maxLen;
+        input.value = value;
+        const up = document.createElement('button');
+        up.type = 'button';
+        up.textContent = '↑';
+        up.title = '上へ';
+        up.disabled = i === 0;
+        up.onclick = () => {
+          const cur = readMasterDialogRows();
+          if (i <= 0) return;
+          [cur[i - 1], cur[i]] = [cur[i], cur[i - 1]];
+          renderMasterDialogRows(cur);
+        };
+        const down = document.createElement('button');
+        down.type = 'button';
+        down.textContent = '↓';
+        down.title = '下へ';
+        down.disabled = i === items.length - 1;
+        down.onclick = () => {
+          const cur = readMasterDialogRows();
+          if (i >= cur.length - 1) return;
+          [cur[i], cur[i + 1]] = [cur[i + 1], cur[i]];
+          renderMasterDialogRows(cur);
+        };
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'masterDel';
+        del.textContent = '削除';
+        del.onclick = () => {
+          const cur = readMasterDialogRows();
+          cur.splice(i, 1);
+          renderMasterDialogRows(cur);
+        };
+        row.append(input, up, down, del);
+        container.append(row);
+      });
+    }
+
+    function readMasterDialogRows() {
+      return Array.from($('masterRows').querySelectorAll('input'), (el) => el.value.trim());
+    }
+
+    function openMasterDialog(kind) {
+      masterEditingKind = kind;
+      const isAct = kind === 'activities';
+      $('masterTitle').textContent = isAct ? '活動内容マスター編集' : '場所マスター編集';
+      $('masterNewItem').maxLength = isAct ? 100 : 60;
+      $('masterNewItem').placeholder = isAct ? '新しい活動内容を追加' : '新しい場所を追加';
+      $('masterNewItem').value = '';
+      $('masterNotice').textContent = '';
+      renderMasterDialogRows((isAct ? masterActivities : masterVenues).slice());
+      $('masterDialog').showModal();
+    }
+
+    $('editActivities').onclick = () => openMasterDialog('activities');
+    $('editVenues').onclick = () => openMasterDialog('venues');
+    $('closeMaster').onclick = () => $('masterDialog').close();
+
+    function appendMasterNewItem() {
+      const val = v('masterNewItem');
+      if (!val) return;
+      const cur = readMasterDialogRows();
+      if (!cur.includes(val)) cur.push(val);
+      renderMasterDialogRows(cur);
+      $('masterNewItem').value = '';
+      $('masterRows').scrollTop = $('masterRows').scrollHeight;
+      $('masterNotice').textContent = '';
+    }
+    $('addMasterItem').onclick = appendMasterNewItem;
+    $('masterNewItem').onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        appendMasterNewItem();
+      }
+    };
+
+    $('saveMaster').onclick = () => {
+      const pending = v('masterNewItem');
+      const items = readMasterDialogRows().filter(Boolean);
+      if (pending && !items.includes(pending)) {
+        items.push(pending);
+        $('masterNewItem').value = '';
+      }
+      if (rehearsal) {
+        const dedup = [...new Set(items)];
+        if (masterEditingKind === 'activities') {
+          masterActivities = dedup;
+          activities();
+        } else {
+          masterVenues = dedup;
+          venues();
+        }
+        renderMasterDialogRows(dedup);
+        $('masterNotice').textContent = 'デモに反映しました（本番データは変更されません）';
+        return;
+      }
+      $('masterNotice').textContent = '保存中…';
+      $('masterDialog').inert = true;
+      google.script.run
+        .withFailureHandler((err) => {
+          $('masterDialog').inert = false;
+          $('masterNotice').textContent = err.message;
+        })
+        .withSuccessHandler((res) => {
+          $('masterDialog').inert = false;
+          if (res.kind === 'activities') {
+            masterActivities = res.items;
+            activities();
+          } else {
+            masterVenues = res.items;
+            venues();
+          }
+          renderMasterDialogRows(res.items);
+          $('masterNotice').textContent = '保存しました（' + res.items.length + '件）';
+        })
+        .saveMasterList(token, masterEditingKind, items);
+    };
+
+    $('thisMonth').onclick = () => pick(iso(new Date()));
+    $('reloadData').onclick = () => {
+      if (rehearsal) return;
+      document.body.inert = true;
+      $('msg').textContent = '最新データを読み込み中…';
+      google.script.run
+        .withFailureHandler((err) => {
+          document.body.inert = false;
+          $('msg').textContent = err.message;
+        })
+        .withSuccessHandler((res) => {
+          document.body.inert = false;
+          applySyncResult({}, res);
+          $('msg').textContent = '最新データを読み込みました';
+        })
+        .reloadMaster(token);
+    };
+
+    function move(n) {
+      const [y, m] = date.split('-').map(Number);
+      pick(iso(new Date(Date.UTC(y, m - 1 + n, 1))));
+    }
+
+    let idx = 0;
+    function pick(s) {
+      idx = 0;
+      date = s;
+      $('msg').textContent = '';
+      render();
+    }
+
+    let chairSections = {};
+    let chairOrder = [];
+
+    function applyMasterParts(rows) {
+      masterParts = Array.isArray(rows) && rows.length ? rows : DEFAULT_DEMO_PARTS;
+      chairSections = {};
+      chairOrder = [];
+      for (const row of masterParts) {
+        if (!row?.part) continue;
+        const section = row.section || '他';
+        if (!chairSections[section]) chairSections[section] = [];
+        chairSections[section].push(row.part);
+        chairOrder.push(row.part);
+      }
+      $('guestParts').replaceChildren(...chairOrder.map((part) => new Option(part, part)));
+      $('partList').replaceChildren(...chairOrder.map((part) => new Option(part, part)));
+      if (chairOrder[0]) {
+        $('memberPart').placeholder = chairOrder[0];
+        $('setupMemberPart').placeholder = chairOrder[0];
+      }
+    }
+
+    function chairPart(part) {
+      return chairOrder.find((p) => p.toLowerCase() === part.toLowerCase()) || part;
+    }
+
+    function numberGuests() {
+      const rows = Array.from($('guestRows').children);
+      $('guestTotal').textContent = rows.length + '名';
+      rows.forEach((row, i) => (row.querySelector('b').textContent = 'ゲスト ' + (i + 1)));
+    }
+
+    function addGuest({ type, part = '', name = '', gender = '' }) {
+      const row = $('guestTemplate').content.firstElementChild.cloneNode(true);
+      row.querySelector('[name=guestType]').value = type;
+      row.querySelector('[name=guestPart]').value = part;
+      row.querySelector('[name=guestName]').value = name;
+      row.querySelector('[name=guestGender]').value = gender;
+      row.querySelector('button').onclick = () => {
+        row.remove();
+        numberGuests();
+      };
+      $('guestRows').append(row);
+      numberGuests();
+      return row;
+    }
+
+    function loadGuests(guests = []) {
+      $('guestRows').replaceChildren();
+      guests.forEach(addGuest);
+      numberGuests();
+    }
+
+    function readGuests() {
+      return Array.from($('guestRows').children, (row) => ({
+        type: row.querySelector('[name=guestType]').value,
+        part: chairPart(row.querySelector('[name=guestPart]').value.trim()),
+        name: row.querySelector('[name=guestName]').value.trim(),
+        gender: row.querySelector('[name=guestGender]').value,
+      }));
+    }
+
+    $('addVisitor').onclick = () => addGuest({ type: '見学' }).querySelector('input').focus();
+    $('addExt').onclick = () => addGuest({ type: 'EXT' }).querySelector('input').focus();
+
+    function guestSummary(guests = []) {
+      const groups = new Map();
+      for (const guest of guests) {
+        const key = guest.part;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(guest.name);
+      }
+      return Array.from(groups, ([key, names]) => {
+        const named = names.filter(Boolean).join('、');
+        return key + ' ' + names.length + '名' + (named ? '（' + named + '）' : '');
+      }).join('、');
+    }
+
+    function chairSurname(name) {
+      const [surname, given] = name.trim().split(/\s+/);
+      if (given || surname.length <= 3) return surname;
+      return Array.from(surname).slice(0, 2).join('');
+    }
+
+    function emptyNote(text) {
+      const p = document.createElement('p');
+      p.className = 'emptyNote';
+      p.textContent = text;
+      return p;
+    }
+
+    function drawChairs(event) {
+      $('chairList').replaceChildren();
+      if (!event) {
+        $('chairCounts').textContent = '';
+        $('chairList').append(emptyNote('予定の登録はありません。'));
+        return;
+      }
+      const present = event.rows
+        .slice()
+        .sort((a, b) => priority(a) - priority(b))
+        .filter((r) => r.status === '○ 参加');
+      const groups = new Map(chairOrder.map((part) => [part, []]));
+      const others = [];
+      for (const r of present) {
+        const member = playableRoster.find((m) => nameKey(m[1]) === nameKey(r.who));
+        const fullName = member?.[1] || r.who;
+        const player = document.createElement('span');
+        player.className = 'chairPlayer';
+        player.title = fullName;
+        player.textContent =
+          (appConfig.leaderRole && member?.[2].includes(appConfig.leaderRole) ? '★' : '') +
+          (rehearsal ? fullName : chairSurname(fullName));
+        if (!member || member[0] === '他') {
+          others.push(player);
+          continue;
+        }
+        const label = chairPart(member[0]);
+        if (!groups.has(label)) groups.set(label, []);
+        groups.get(label).push(player);
+      }
+      groups.set('他', others);
+      const guests = event.guests || [];
+      for (const guest of guests) {
+        const part = chairPart(guest.part);
+        if (!groups.has(part)) groups.set(part, []);
+        const player = document.createElement('span');
+        player.className = 'chairPlayer';
+        player.append(makeGuestBadge(guest.type), guest.name || '');
+        groups.get(part).push(player);
+      }
+      const counts = Object.entries(chairSections).map(([label, sectionParts]) => [
+        label,
+        sectionParts.reduce((sum, part) => sum + (groups.get(part)?.length || 0), 0),
+      ]);
+      const extra = present.length + guests.length - counts.reduce((sum, [, n]) => sum + n, 0);
+      if (extra) counts.push(['他', extra]);
+      $('chairCounts').textContent =
+        '[ ' + counts.map(([label, n]) => label + ' ' + String(n).padStart(2, '0')).join(' / ') + ' ]';
+      if (!present.length && !guests.length) {
+        $('chairList').append(emptyNote('参加の回答はまだありません。'));
+      }
+      for (const [part, names] of groups) {
+        if (!names.length) continue;
+        const row = document.createElement('div');
+        row.className = 'chairRow';
+        const label = document.createElement('span');
+        label.className = 'partBadge';
+        label.textContent = part;
+        const players = document.createElement('span');
+        names.forEach((player, i) => {
+          if (i) players.append('、');
+          players.append(player);
+        });
+        row.append(label, players);
+        $('chairList').append(row);
+      }
+    }
+
+    const holidays = {};
+    for (const year of [2026, 2027]) {
+      const fixed = {
+        '01-01': '元日',
+        '02-11': '建国記念の日',
+        '02-23': '天皇誕生日',
+        '04-29': '昭和の日',
+        '05-03': '憲法記念日',
+        '05-04': 'みどりの日',
+        '05-05': 'こどもの日',
+        '08-11': '山の日',
+        '09-23': '秋分の日',
+        '11-03': '文化の日',
+        '11-23': '勤労感謝の日',
+      };
+      const moving =
+        year === 2026
+          ? {
+              '01-12': '成人の日',
+              '03-20': '春分の日',
+              '05-06': '振替休日',
+              '07-20': '海の日',
+              '09-21': '敬老の日',
+              '09-22': '国民の休日',
+              '10-12': 'スポーツの日',
+            }
+          : {
+              '01-11': '成人の日',
+              '03-21': '春分の日',
+              '03-22': '振替休日',
+              '07-19': '海の日',
+              '09-20': '敬老の日',
+              '10-11': 'スポーツの日',
+            };
+      for (const [md, label] of Object.entries({ ...fixed, ...moving })) {
+        holidays[year + '-' + md] = label;
+      }
+    }
+
+    function activeAnswerName() {
+      return actor.admin ? v('who') : actor.name;
+    }
+
+    function pendingTargets(name) {
+      const targets = [];
+      if (!name) return targets;
+      for (const [day, events] of Object.entries(data)) {
+        if (day.slice(0, 7) !== date.slice(0, 7)) continue;
+        events.forEach((event, i) => {
+          if (!event.rows.some((r) => nameKey(r.who) === nameKey(name))) {
+            targets.push({ date: day, idx: i, signature: signature(event) });
+          }
+        });
+      }
+      return targets;
+    }
+
+    function updateAttendAll(name) {
+      const count = pendingTargets(name).length;
+      $('attendAll').disabled = !count;
+      $('attendAll').textContent = count ? '全て参加（' + count + '件）' : '全て参加';
+      $('batchNotice').textContent = name ? '' : '団員名を選択すると一括登録できます。';
+    }
+
+    $('attendAll').onclick = () => {
+      const who = activeAnswerName();
+      const targets = pendingTargets(who);
+      const month = date.slice(0, 7);
+      if (
+        !targets.length ||
+        !confirm(
+          who +
+            ' さんの ' +
+            month.replace('-', '年') +
+            '月の未回答予定 ' +
+            targets.length +
+            '件を全て「○ 参加」で登録しますか？\n回答済みの予定は変更しません。',
+        )
+      ) {
+        return;
+      }
+      $('batchNotice').textContent = '登録中…';
+      send({ who, month, targets });
+    };
+
+    function showBatchResult(result) {
+      for (const update of result.updates) {
+        data[update.date][update.idx].rows = update.rows;
+      }
+      agenda();
+      refreshCalendarBorders();
+      if (result.updates.some((u) => u.date === date && u.idx === idx)) {
+        renderAnswers(data[date][idx]);
+      }
+      const skipped = result.updates.length - result.added;
+      $('batchNotice').textContent =
+        (rehearsal ? 'デモ ｜ ' : '') +
+        result.added +
+        '件を「○ 参加」で登録しました。' +
+        (skipped ? '回答済みの' + skipped + '件は変更していません。' : '');
+      $('msg').textContent = '';
+    }
+
+    function agenda() {
+      const target = $('dates');
+      const name = activeAnswerName();
+      updateAttendAll(name);
+      target.replaceChildren();
+      let count = 0;
+      $('agendaTitle').textContent = Number(date.slice(5, 7)) + '月の練習予定';
+      function order(t) {
+        const match = t.match(/([0-9]{1,2})[:：時]([0-9]{1,2})?/);
+        return match
+          ? Number(match[1]) * 60 + Number(match[2] || 0)
+          : t === '午前'
+            ? 0
+            : t === '午後'
+              ? 720
+              : -1;
+      }
+      for (const day of Object.keys(data)
+        .filter((s) => s.slice(0, 7) === date.slice(0, 7))
+        .sort()) {
+        const w = new Date(day + 'T12:00:00').getDay();
+        const sortedEvents = data[day]
+          .map((a, i) => ({ a, i }))
+          .sort((x, y) => order(x.a.time) - order(y.a.time));
+        for (const [position, { a, i }] of sortedEvents.entries()) {
+          count++;
+          const button = document.createElement('button');
+          const label = document.createElement('b');
+          const time = document.createElement('time');
+          const desc = document.createElement('span');
+          const venue = document.createElement('small');
+          label.textContent = Number(day.slice(-2)) + '日（' + week[w] + '）';
+          if (position > 0) label.style.opacity = '0';
+          label.className = holidays[day] || w === 0 ? 'sun' : w === 6 ? 'sat' : '';
+          time.textContent = a.time || '時刻未定';
+          desc.textContent = a.title;
+          venue.textContent = a.place;
+          const tag = document.createElement('span');
+          tag.className = 'replyTag';
+          setReplyTag(tag, a, name);
+          button.append(label, time, desc, tag);
+          const active = date === day && idx === i;
+          button.className = active ? 'on' : '';
+          if (a.guests?.length) {
+            button.classList.add('withGuests');
+            venue.className = 'guestVenue';
+            venue.textContent = a.place || '場所未定';
+            const summary = document.createElement('small');
+            summary.className = 'guestLine';
+            for (const type of ['見学', 'EXT']) {
+              const guests = a.guests.filter((g) => g.type === type);
+              if (!guests.length) continue;
+              const group = document.createElement('span');
+              group.className = 'guestGroup';
+              group.append(makeGuestBadge(type), guestSummary(guests));
+              summary.append(group);
+            }
+            desc.append(venue);
+            button.append(summary);
+          } else if (a.place) {
+            desc.append(venue);
+          }
+          button.setAttribute('aria-pressed', String(active));
+          button.onclick = () => {
+            date = day;
+            idx = i;
+            $('msg').textContent = '';
+            render();
+            goAnswer();
+          };
+          target.append(button);
+        }
+      }
+      $('agendaCount').textContent = count + '件';
+      if (!count) target.textContent = 'この月の予定はありません。';
+    }
+
+    function goAnswer() {
+      const panel = $('right');
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+
+    function setReplyTag(tag, event, name) {
+      const answer = name && event.rows.find((r) => nameKey(r.who) === nameKey(name));
+      tag.textContent = name ? answer?.status || '未回答' : '氏名未選択';
+      tag.dataset.state = answer?.status?.[0] || '';
+    }
+
+    function showReplies() {
+      const name = v('who');
+      const events = data[date] || [];
+      $('replyGuide').textContent =
+        events.length > 1
+          ? '予定ごとに出欠を保存してください。' +
+            (name ? '　' + name + ' さんの回答' : '　団員名を選ぶと回答が表示されます。')
+          : '';
+      Array.from($('items').children).forEach((button, i) => {
+        const tag = button.querySelector('.replyTag');
+        if (tag && events[i]) setReplyTag(tag, events[i], name);
+      });
+    }
+
+    function refreshCalendarBorders() {
+      const today = iso(new Date());
+      const name = activeAnswerName();
+      for (const button of $('grid').querySelectorAll('button[data-day]')) {
+        const day = button.dataset.day;
+        if (day === today) button.setAttribute('aria-current', 'date');
+        else button.removeAttribute('aria-current');
+        const states = (data[day] || []).map(
+          (event) => name && event.rows.find((r) => nameKey(r.who) === nameKey(name))?.status,
+        );
+        const yes = states.includes('○ 参加');
+        const no = states.includes('× 不参加');
+        if (yes || no) button.dataset.reply = yes && no ? 'mixed' : yes ? 'present' : 'absent';
+        else delete button.dataset.reply;
+        button.setAttribute(
+          'aria-label',
+          [day, holidays[day], ...states.map((s) => s || '未回答')].filter(Boolean).join(' '),
+        );
+      }
+    }
+
+    function renderCalendar() {
+      const [y, m, d] = date.split('-').map(Number);
+      const g = $('grid');
+      $('month').textContent = y + '年 ' + m + '月';
+      g.replaceChildren();
+      for (const w of week) {
+        const a = document.createElement('span');
+        a.textContent = w;
+        a.className = w === '日' ? 'redDay' : w === '土' ? 'blueDay' : '';
+        g.append(a);
+      }
+      for (let i = 1; i <= new Date(y, m, 0).getDate(); i++) {
+        const s = date.slice(0, 8) + String(i).padStart(2, '0');
+        const b = document.createElement('button');
+        b.type = 'button';
+        if (i === 1) b.style.gridColumnStart = new Date(y, m - 1, 1).getDay() + 1;
+        b.innerHTML = i + (data[s] ? '<small>' + data[s].length + '件</small>' : '');
+        b.className = i === d ? 'on' : data[s] ? 'practice' : '';
+        b.dataset.day = s;
+        const dow = new Date(y, m - 1, i).getDay();
+        const holiday = holidays[s];
+        if (holiday || dow === 0) b.classList.add('redDay');
+        else if (dow === 6) b.classList.add('blueDay');
+        if (holiday) {
+          const tag = document.createElement('small');
+          tag.textContent = holiday;
+          tag.className = 'holiday';
+          b.insertBefore(tag, b.querySelector('small'));
+          b.title = holiday;
+        }
+        const scheduled = !!data[s]?.length;
+        b.disabled = !scheduled && !actor.schedule;
+        b.onclick = () => {
+          if (!scheduled && !actor.schedule) return;
+          pick(s);
+          if (scheduled) goAnswer();
+        };
+        g.append(b);
+      }
+      refreshCalendarBorders();
+    }
+
+    function render() {
+      if (editing) resetEdit();
+      agenda();
+      renderCalendar();
+      const [y, m, d] = date.split('-').map(Number);
+      const list = data[date] || [];
+      const e = list[idx];
+      $('day').value = date;
+      $('when').textContent = m + '月' + d + '日（' + week[new Date(y, m - 1, d).getDay()] + '）';
+      $('items').replaceChildren();
+      list.forEach((a, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const c = document.createElement('small');
+        const side = document.createElement('span');
+        side.className = 'itemSide';
+        const tag = document.createElement('span');
+        tag.className = 'replyTag';
+        side.append(tag);
+        if (a.guests?.length) {
+          const guestIcons = document.createElement('span');
+          guestIcons.className = 'itemGuests';
+          for (const type of ['見学', 'EXT']) {
+            if (a.guests.some((g) => g.type === type)) {
+              guestIcons.append(makeGuestBadge(type));
+            }
+          }
+          if (guestIcons.childNodes.length) side.append(guestIcons);
+        }
+        b.append(
+          side,
+          document.createTextNode(
+            (list.length > 1 ? i + 1 + ' / ' + list.length + '　' : '') + a.title,
+          ),
+        );
+        c.textContent = [a.time || '時刻未定', a.place].filter(Boolean).join('　');
+        b.append(c);
+        b.className = i === idx ? 'on' : '';
+        b.setAttribute('aria-pressed', String(i === idx));
+        b.onclick = () => {
+          idx = i;
+          $('msg').textContent = '';
+          render();
+          goAnswer();
+        };
+        $('items').append(b);
+      });
+      if (!list.length) $('items').append(emptyNote('予定の登録はありません。'));
+      $('info').textContent = e
+        ? '回答先　' +
+          (list.length > 1 ? idx + 1 + ' / ' + list.length + '　' : '') +
+          e.title +
+          '　' +
+          (e.time || '時刻未定') +
+          (e.place ? '　' + e.place : '')
+        : '予定の登録はありません。';
+      $('tools').hidden = !actor.schedule || !e;
+      renderAnswers(e);
+    }
+
+    function renderAnswers(e) {
+      drawChairs(e);
+      $('answer').hidden = !e;
+      $('peopleBody').replaceChildren();
+      $('count').textContent = '';
+      restore();
+      if (!e) {
+        $('peopleBody').append(emptyNote('予定の登録はありません。'));
+        return;
+      }
+      $('count').textContent = Array.from($('status').options)
+        .filter((o) => o.value && o.value !== '未回答')
+        .map((o) => o.value + ' ' + e.rows.filter((r) => r.status === o.value).length + '名')
+        .join('　');
+      const pending = playableRoster.filter(
+        (m) => !e.rows.some((r) => nameKey(r.who) === nameKey(m[1])),
+      );
+      $('count').textContent += '　未回答 ' + pending.length + '名';
+      const replies = document.createElement('details');
+      const heading = document.createElement('summary');
+      heading.textContent = '回答者一覧（' + e.rows.length + '名）';
+      replies.append(heading);
+      $('peopleBody').append(replies);
+      for (const r of e.rows.slice().sort((a, b) => priority(a) - priority(b))) {
+        const a = document.createElement('article');
+        a.textContent =
+          r.status +
+          '　' +
+          (playableRoster.find((m) => nameKey(m[1]) === nameKey(r.who))?.[0] || '') +
+          ' ' +
+          r.who +
+          '　' +
+          r.memo;
+        replies.append(a);
+      }
+      const panel = document.createElement('details');
+      const head = document.createElement('summary');
+      head.textContent = '未回答者一覧（' + pending.length + '名）';
+      panel.append(head);
+      for (const m of pending) {
+        const line = document.createElement('article');
+        line.textContent = m.filter(Boolean).join('　');
+        panel.append(line);
+      }
+      $('peopleBody').append(panel);
+    }
+
+    function restore() {
+      showReplies();
+      const r = data[date]?.[idx]?.rows.find(
+        (row) => nameKey(row.who) === nameKey(v('who')),
+      );
+      $('memo').value = r?.memo || '';
+      $('status').value = r?.status || '○ 参加';
+    }
+
+    $('who').onchange = () => {
+      if (actor.admin) {
+        agenda();
+        refreshCalendarBorders();
+      }
+      restore();
+    };
+
+    const signature = (e) => JSON.stringify([e.title, e.time, e.place]);
+
+    function access(action) {
+      if (rehearsal) return;
+      const name = v('person');
+      if (
+        action !== 'check' &&
+        !confirm(
+          name +
+            ' のログインコードを' +
+            (action === 'issue' ? '発行' : '失効') +
+            'します。以前のコードは使用できなくなります。',
+        )
+      ) {
+        return;
+      }
+      $('cred').textContent = '確認中…';
+      $('secret').value = '';
+      $('secret').hidden = true;
+      google.script.run
+        .withFailureHandler((e) => ($('cred').textContent = e.message))
+        .withSuccessHandler((r) => {
+          if (v('person') !== name) return;
+          if (r.replacedSelf && r.id) {
+            token = r.id;
+            actor.usingInitialPassword = false;
+          }
+          if (r.setup) {
+            setupStatus = r.setup;
+            renderSetupCard();
+          }
+          $('cred').textContent =
+            r.level +
+            ' ・ ' +
+            (r.issued ? '発行済み' : '未発行') +
+            (name === SYSTEM_ADMIN_NAME ? '（保存用ID: ' + ADMIN_LOGIN_ID + '）' : '');
+          if (r.id) {
+            $('secret').hidden = false;
+            $('secret').value = r.id;
+          }
+        })
+        .accessCode(token, name, action);
+    }
+
+    $('issue').onclick = () => access('issue');
+    $('revoke').onclick = () => access('revoke');
+    $('secret').onclick = () => $('secret').select();
+
+    $('loginForm').onsubmit = (e) => {
+      e.preventDefault();
+      token = v('current-password');
+      if (!token) return;
+      if (!v('username')) $('username').value = appConfig.adminLoginId || ADMIN_LOGIN_ID;
+      send({});
+    };
+
+    function resetEdit() {
+      editing = null;
+      $('eventForm').reset();
+      $('day').disabled = false;
+      $('activity').onchange();
+      $('venue').onchange();
+      $('add').open = false;
+      $('saveEvent').textContent = '登録';
+    }
+
+    $('cancelEdit').onclick = resetEdit;
+
+    function selectOrCustom(selectId, inputId, value) {
+      const select = $(selectId);
+      const hasOption = Array.from(select.options).some((o) => o.value === value && value !== '+');
+      if (!value) {
+        select.value = '';
+        $(inputId).value = '';
+      } else if (hasOption) {
+        select.value = value;
+        $(inputId).value = '';
+      } else {
+        select.value = '+';
+        $(inputId).value = value;
+      }
+      select.onchange();
+    }
+
+    $('edit').onclick = () => {
+      const e = data[date][idx];
+      editing = { date, idx, signature: signature(e), guestRevision: e.guestRevision || 0 };
+      loadGuests(e.guests);
+      $('day').value = date;
+      $('day').disabled = true;
+      selectOrCustom('activity', 'title', e.title);
+      setClock(e.time);
+      selectOrCustom('venue', 'place', e.place);
+      $('saveEvent').textContent = '変更を保存';
+      $('add').open = true;
+      $('add').scrollIntoView();
+    };
+
+    $('remove').onclick = () => {
+      const e = data[date][idx];
+      if (confirm(date + ' ' + e.title + ' ' + e.time + ' とその回答を削除しますか？')) {
+        send({ date, idx, remove: true, signature: signature(e), guestRevision: e.guestRevision || 0 });
+      }
+    };
+
+    // デモ機能
+    let rehearsal = false;
+    let liveState = null;
+    let demoActorName = '';
+
+    function getSundaysOfMonth(year, month1Based) {
+      const sundays = [];
+      const daysInMonth = new Date(year, month1Based, 0).getDate();
+      for (let d = 1; d <= daysInMonth; d++) {
+        if (new Date(year, month1Based - 1, d).getDay() === 0) {
+          sundays.push(
+            year + '-' + String(month1Based).padStart(2, '0') + '-' + String(d).padStart(2, '0'),
+          );
+        }
+      }
+      return sundays;
+    }
+
+    function buildDemoSchedule(membersList, selfName) {
+      const today = new Date();
+      const baseYear = today.getFullYear();
+      const baseMonth = today.getMonth() + 1;
+      const demoData = {};
+
+      for (let offset = 0; offset < 2; offset++) {
+        const dt = new Date(baseYear, baseMonth - 1 + offset, 1);
+        const y = dt.getFullYear();
+        const m = dt.getMonth() + 1;
+        const sundays = getSundaysOfMonth(y, m);
+        sundays.forEach((dayStr, sIdx) => {
+          const isFirst = sIdx === 0;
+          const isLast = sIdx === sundays.length - 1;
+          const guests = [];
+          if (isFirst) {
+            guests.push({ type: '見学', part: 'Cl', name: '見学者A', gender: '' });
+          }
+          if (isLast) {
+            guests.push(
+              { type: 'EXT', part: 'Pe', name: 'エキストラA', gender: '' },
+              { type: 'EXT', part: 'Pe', name: 'エキストラB', gender: '' },
+            );
+          }
+          const rows = membersList
+            .filter((member, k) => member[1] !== selfName && (k + sIdx + Number(dayStr.slice(-2))) % 4 !== 0)
+            .map((member, k) => ({
+              who: member[1],
+              status: k % 7 === 4 ? '× 不参加' : k % 7 === 2 ? '△ 未定' : '○ 参加',
+              memo: k === 0 ? '少し遅れます' : '',
+            }));
+          demoData[dayStr] = [
+            {
+              title: '練習',
+              time: '09:00〜12:00',
+              place: '生涯学習センター',
+              rows,
+              guests,
+              guestRevision: 1,
+            },
+          ];
+        });
+      }
+      return demoData;
+    }
+
+    function demoMode() {
+      resetEdit();
+      const level = v('demoLevel');
+      actor = {
+        admin: level === '管理者',
+        schedule: level !== '団員',
+        name: demoActorName,
+        level: level === '管理者' ? 'システム管理者' : level,
+      };
+      $('who').value = demoActorName;
+      $('who').disabled = !actor.admin;
+      $('add').hidden = !actor.schedule;
+      $('ident').textContent = 'デモ ・ ' + actor.level;
+      $('msg').textContent = '';
+      render();
+    }
+
+    $('demoLevel').onchange = demoMode;
+
+    function startDemo() {
+      if (rehearsal) return;
+      liveState = {
+        loggedIn,
+        date,
+        idx,
+        actor: { ...actor },
+        data,
+        original,
+        parts,
+        roles,
+        levels,
+        masterActivities: masterActivities.slice(),
+        masterVenues: masterVenues.slice(),
+      };
+      rehearsal = true;
+      $('login').hidden = true;
+      $('setupCard').hidden = true;
+      $('app').hidden = false;
+      $('demoBar').hidden = false;
+      $('thisMonth').hidden = false;
+      $('reloadData').hidden = true;
+      $('demoStart').hidden = true;
+      $('manage').hidden = true;
+
+      if (!chairOrder.length) applyMasterParts(DEFAULT_DEMO_PARTS);
+      const demoParts = chairOrder.slice();
+      original = demoParts.flatMap((part) => [
+        [part, part + ' 団員A', ''],
+        [part, part + ' 団員B', ''],
+      ]);
+      parts = demoParts.slice();
+      demoActorName = original[1]?.[1] || original[0]?.[1] || 'デモ団員';
+
+      const sampleRoles = {};
+      if (appConfig.leaderRole) {
+        for (const p of parts) sampleRoles[p + ' 団員A'] = [appConfig.leaderRole];
+      }
+      masterActivities = ['練習'];
+      masterVenues = ['生涯学習センター'];
+      data = buildDemoSchedule(original, demoActorName);
+      refreshRoles(sampleRoles);
+      activities();
+      venues();
+
+      const firstDay = Object.keys(data).sort()[0];
+      if (firstDay) date = firstDay;
+      idx = 0;
+      $('demoLevel').value = '団員';
+      demoMode();
+    }
+
+    $('demoStart').onclick = startDemo;
+    $('loginDemoBtn').onclick = startDemo;
+
+    $('demoEnd').onclick = () => {
+      if (!rehearsal) return;
+      resetEdit();
+      rehearsal = false;
+      $('demoBar').hidden = true;
+      $('person').replaceChildren();
+      $('who').replaceChildren();
+      data = {};
+      const prev = liveState;
+      liveState = null;
+
+      if (!prev || !prev.loggedIn) {
+        actor = {};
+        original = [];
+        roster = [];
+        playableRoster = [];
+        masterActivities = (boot?.activities || ['練習']).slice();
+        masterVenues = (boot?.venues || ['生涯学習センター']).slice();
+        date = iso(new Date());
+        idx = 0;
+        $('app').hidden = true;
+        $('setupCard').hidden = true;
+        $('login').hidden = false;
+        $('demoStart').hidden = false;
+        $('thisMonth').hidden = true;
+        $('reloadData').hidden = true;
+        $('manage').hidden = true;
+        $('ident').textContent = '';
+        $('msg').textContent = '';
+        return;
+      }
+
+      $('app').hidden = true;
+      $('ident').textContent = '読み込み中';
+      date = prev.date;
+      idx = prev.idx;
+      send({});
+    };
+
+    function demoSave(q) {
+      if (q.targets) {
+        const updates = q.targets.map(({ date: d, idx: i }) => ({
+          date: d,
+          idx: i,
+          rows: [...data[d][i].rows, { who: q.who, status: '○ 参加', memo: '' }],
+        }));
+        return showBatchResult({ updates, added: updates.length });
+      }
+      if (!q.date) return;
+      const list = data[q.date] || [];
+      const e = list[q.idx];
+      if (q.remove) {
+        list.splice(q.idx, 1);
+        idx = 0;
+      } else if (q.title) {
+        const item = {
+          title: q.title,
+          time: q.time,
+          place: q.place,
+          guests: q.guests,
+          rows: q.edit ? e.rows : [],
+        };
+        if (q.edit) list[q.idx] = item;
+        else list.push(item);
+        idx = list.indexOf(item);
+        resetEdit();
+      } else {
+        e.rows = e.rows.filter((r) => nameKey(r.who) !== nameKey(q.who));
+        if (q.status !== '未回答') e.rows.push({ who: q.who, status: q.status, memo: q.memo });
+      }
+      date = q.date;
+      if (list.length) data[date] = list;
+      else delete data[date];
+      if (q.title && !q.remove) {
+        if (!masterActivities.includes(q.title)) masterActivities.push(q.title);
+        if (q.place && !masterVenues.includes(q.place)) masterVenues.push(q.place);
+      }
+      activities();
+      venues();
+      render();
+      $('msg').textContent = 'デモに反映しました。本番データは変更されません。';
+    }
+
+    function applyHolidays(calendar) {
+      if (!calendar?.updated) return;
+      for (const k of Object.keys(holidays)) delete holidays[k];
+      Object.assign(holidays, calendar.days);
+      $('month').title = '内閣府の祝日データ取得日 ' + calendar.updated;
+    }
+
+    function applySyncResult(q, result) {
+      const wasLoggedOut = !loggedIn;
+      loggedIn = true;
+      actor = result.a;
+      $('login').hidden = true;
+      $('ident').textContent = actor.name + ' ・ ' + actor.level;
+      $('thisMonth').hidden = false;
+      $('reloadData').hidden = !actor.schedule;
+      $('demoStart').hidden = false;
+      $('manage').hidden = !actor.admin;
+      $('add').hidden = !actor.schedule;
+      $('who').disabled = !actor.admin;
+
+      if (result.config) applyConfig(result.config);
+      if (result.parts) applyMasterParts(result.parts);
+      if (result.activities) masterActivities = result.activities;
+      if (result.venues) masterVenues = result.venues;
+      if (result.setup) setupStatus = result.setup;
+      applyHolidays(result.calendar);
+
+      data = result.x || {};
+      dayRows = result.dayRows || {};
+      if (q.remove) idx = 0;
+      applyDirectory(result);
+      if (actor.schedule) {
+        activities();
+        venues();
+      }
+      if (!q.date) {
+        $('who').value = result.preferred || '';
+      }
+      date = q.date || date;
+      if (q.title) {
+        idx = data[date].findIndex(
+          (a) => a.title === q.title && a.time === q.time && a.place === q.place,
+        );
+        $('eventForm').reset();
+      }
+      $('add').open = false;
+
+      if (actor.admin && setupStatus && !setupStatus.completed) {
+        $('app').hidden = true;
+        renderSetupCard();
+      } else {
+        $('setupCard').hidden = true;
+        $('app').hidden = false;
+        render();
+      }
+
+      if (wasLoggedOut && typeof google !== 'undefined' && google.script?.run) {
+        google.script.run.withFailureHandler(() => {}).recordLogin(token);
+        if (result.calendar?.updated !== iso(new Date())) {
+          google.script.run
+            .withFailureHandler(() => console.warn('祝日更新を保留しました'))
+            .withSuccessHandler((calendar) => {
+              if (!calendar?.updated || calendar.updated === result.calendar?.updated) return;
+              applyHolidays(calendar);
+              if (!$('app').hidden) {
+                renderCalendar();
+                agenda();
+              }
+            })
+            .refreshHolidays(token);
+        }
+      }
+
+      $('msg').textContent = q.who
+        ? savedMessage(data[date][idx], q.status)
+        : q.date
+          ? '保存しました'
+          : '';
+    }
+
+    function send(q) {
+      if (rehearsal) return demoSave(q);
+      q.token = token;
+      document.body.inert = true;
+      $('msg').textContent = '処理中…';
+      if (!loggedIn) $('reason').textContent = 'ログイン中…';
+      google.script.run
+        .withFailureHandler((e) => {
+          document.body.inert = false;
+          $('msg').textContent = e.message;
+          if (q.targets) $('batchNotice').textContent = e.message;
+          $('login').hidden = loggedIn;
+          $('reason').textContent = e.message;
+        })
+        .withSuccessHandler((result) => {
+          document.body.inert = false;
+          if (result.login) {
+            loggedIn = false;
+            $('app').hidden = true;
+            $('setupCard').hidden = true;
+            $('manage').hidden = true;
+            $('reloadData').hidden = true;
+            $('thisMonth').hidden = true;
+            $('login').hidden = false;
+            $('reason').textContent = token ? 'ログインコードが無効です' : '';
+            return;
+          }
+          if (result.updates) return showBatchResult(result);
+          if (result.rows) {
+            const event = data[q.date][q.idx];
+            event.rows = result.rows;
+            const tag = $('dates').querySelector('button.on .replyTag');
+            if (tag) setReplyTag(tag, event, activeAnswerName());
+            updateAttendAll(activeAnswerName());
+            refreshCalendarBorders();
+            renderAnswers(event);
+            $('msg').textContent = savedMessage(event, q.status);
+            return;
+          }
+          applySyncResult(q, result);
+        })
+        .sync(q);
+    }
+
+    function savedMessage(event, status) {
+      if (status === '未回答') return event.title + ' ' + event.time + ' の回答を「未回答」に戻しました';
+      return event.title + ' ' + event.time + ' に「' + status + '」を保存しました';
+    }
+
+    $('add').ontoggle = () => {
+      if ($('add').open) initClock();
+    };
+
+    function initClock() {
+      if ($('fromH').options.length) return;
+      for (const p of ['from', 'to']) initTimeSelect(p);
+    }
+
+    function initTimeSelect(p) {
+      const h = $(p + 'H');
+      const m = $(p + 'M');
+      h.add(new Option('--', ''));
+      for (let i = 0; i < 24; i++) h.add(new Option(String(i).padStart(2, '0')));
+      for (let i = 0; i < 60; i++) m.add(new Option(String(i).padStart(2, '0')));
+      h.onchange = () => {
+        if (!h.value) m.value = '00';
+        $('clockErr').textContent = '';
+      };
+      m.onchange = () => {
+        if (!h.value) h.value = '00';
+        $('clockErr').textContent = '';
+      };
+    }
+
+    function chosenTime(p) {
+      return v(p + 'H') ? v(p + 'H') + ':' + v(p + 'M') : '';
+    }
+
+    function showTime(p, t) {
+      $(p + 'H').value = t ? t.slice(0, 2) : '';
+      $(p + 'M').value = t ? t.slice(3) : '00';
+    }
+
+    function clockMode() {
+      const mode = v('kind');
+      $('range').hidden = $('hint').hidden = mode !== '時刻指定';
+      $('hours').hidden = mode !== '自由入力';
+      $('clockErr').textContent = '';
+    }
+
+    function parseClock(s) {
+      s = s.normalize('NFKC').trim();
+      if (!s) return '';
+      if (/^[0-9]{1,2}$/.test(s)) s += ':00';
+      if (/^[0-9]{3,4}$/.test(s)) s = s.slice(0, -2) + ':' + s.slice(-2);
+      const m = s.match(/^([0-9]{1,2}):([0-9]{1,2})$/);
+      return !m || +m[1] > 23 || +m[2] > 59
+        ? null
+        : m[1].padStart(2, '0') + ':' + m[2].padStart(2, '0');
+    }
+
+    function setClock(s) {
+      initClock();
+      const a = s.split(/[〜～~-]/);
+      const start = parseClock(a[0]);
+      const end = parseClock(a[1] || '');
+      const ok = a.length <= 2 && start && end !== null;
+      $('kind').value = !s
+        ? '時刻未定'
+        : ['午前', '午後'].includes(s)
+          ? s
+          : ok
+            ? '時刻指定'
+            : '自由入力';
+      showTime('from', ok ? start : '');
+      showTime('to', ok ? end : '');
+      $('hours').value = ok ? '' : s;
+      clockMode();
+    }
+
+    $('kind').onchange = clockMode;
+    $('eventForm').onreset = () => {
+      loadGuests();
+      queueMicrotask(() => {
+        clockMode();
+        $('activity').onchange();
+        $('venue').onchange();
+      });
+    };
+
+    function clockValue() {
+      const mode = v('kind');
+      if (mode === '時刻未定') return '';
+      if (mode === '自由入力') return v('hours') || null;
+      if (mode !== '時刻指定') return mode;
+      const s = chosenTime('from');
+      const t = chosenTime('to');
+      if (!s || t === null || (t && t <= s)) {
+        $('clockErr').textContent = !s
+          ? '開始時刻を確認してください'
+          : t === null
+            ? '終了時刻を確認してください'
+            : '終了は開始より後にしてください';
+        return null;
+      }
+      return s + '〜' + t;
+    }
+
+    $('eventForm').onsubmit = (e) => {
+      e.preventDefault();
+      const time = clockValue();
+      if (time === null) {
+        if (!$('clockErr').textContent) $('clockErr').textContent = '時間を入力してください';
+        return;
+      }
+      const title = v('activity') === '+' ? v('title') : v('activity');
+      if (!title) return;
+      send({
+        ...(editing || {}),
+        edit: !!editing,
+        date: v('day'),
+        title,
+        guests: readGuests(),
+        time,
+        place: v('venue') === '+' ? v('place') : v('venue'),
+      });
+    };
+
+    $('answer').onsubmit = (e) => {
+      e.preventDefault();
+      send({
+        date,
+        idx,
+        signature: signature(data[date][idx]),
+        row: dayRows[date],
+        revision,
+        who: v('who'),
+        status: v('status'),
+        memo: v('memo'),
+      });
+    };
+
+    // 初期ブート適用
+    if (boot) {
+      applyConfig({
+        ...(boot.config || {}),
+        roles: boot.roles,
+        leaderRole: boot.leaderRole,
+        timePresets: boot.timePresets,
+      });
+      applyMasterParts(boot.parts);
+      if (boot.activities) masterActivities = boot.activities;
+      if (boot.venues) masterVenues = boot.venues;
+      applyHolidays(boot.calendar);
+    } else {
+      applyConfig(appConfig);
+      applyMasterParts(DEFAULT_DEMO_PARTS);
+    }
+  </script>
+</body>
+</html>

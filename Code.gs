@@ -1,0 +1,1242 @@
+const CACHE_TTL = 21600;
+const VALID_LEVELS = ['団員', '予定管理者', 'システム管理者'];
+const SYSTEM_ADMIN_NAME = 'システム管理者';
+const INITIAL_ADMIN_PASSWORD = 'gam1234';
+const ADMIN_LOGIN_ID = 'gam-administrator';
+
+const SHEETS = {
+  CONFIG: '設定',
+  MEMBERS: '団員マスター',
+  PARTS: 'パートマスター',
+  ACTIVITIES: '活動内容マスター',
+  VENUES: '場所マスター',
+  SCHEDULE: '予定別出欠',
+  LOGS: 'アクセスログ',
+};
+
+const DEFAULT_CONFIG_ROWS = [
+  ['orgCode', 'GAM', '団体略称（ヘッダーに表示）'],
+  ['orgName', '練習出欠管理', '団体名（ページタイトル・ヘッダーに表示）'],
+  ['appTitle', '練習出欠', 'アプリ種別名'],
+  ['roles', '団長,パートリーダー,事務局,実行委員', '役職の選択肢（カンマ区切り）'],
+  ['leaderRole', 'パートリーダー', '各パート先頭表示および★マークを付与する役職名'],
+  ['timePresets', '09:00〜12:00,13:00〜17:00', '予定登録の時間プリセット（カンマ区切り）'],
+  ['directoryRevision', '0', '団員マスターのリビジョン番号（自動管理）'],
+  ['setupCompleted', 'false', '初回セットアップ完了フラグ（true / false）'],
+];
+
+const DEFAULT_MEMBER_ROWS = [
+  ['', SYSTEM_ADMIN_NAME, '', 'システム管理者'],
+];
+
+const DEFAULT_PART_ROWS = [
+  ['木管', 'Ob', 1],
+  ['木管', 'Cl', 2],
+  ['木管', 'Fl', 3],
+  ['木管', 'Sx', 4],
+  ['金管', 'Tu', 5],
+  ['金管', 'Eu', 6],
+  ['金管', 'Hr', 7],
+  ['金管', 'Tb', 8],
+  ['金管', 'Tp', 9],
+  ['打', 'Pe', 10],
+];
+
+const DEFAULT_ACTIVITY_ROWS = [
+  ['練習'],
+];
+
+const DEFAULT_VENUE_ROWS = [
+  ['生涯学習センター'],
+];
+
+const DEFAULT_PUBLIC_CONFIG = {
+  orgCode: 'GAM',
+  orgName: '練習出欠管理',
+  appTitle: '練習出欠',
+  adminLoginId: ADMIN_LOGIN_ID,
+  setupCompleted: false,
+  adminCodeIssued: false,
+};
+
+function safeInlineJson_(value) {
+  return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (c) =>
+    '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'),
+  );
+}
+
+function splitCsvList_(text) {
+  return String(text || '')
+    .split(/[,、]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function publicConfig_(config, props) {
+  const c = config || DEFAULT_PUBLIC_CONFIG;
+  const adminCodeIssued = !!(props && props['issued_' + SYSTEM_ADMIN_NAME]);
+  return {
+    orgCode: c.orgCode || DEFAULT_PUBLIC_CONFIG.orgCode,
+    orgName: c.orgName || DEFAULT_PUBLIC_CONFIG.orgName,
+    appTitle: c.appTitle || DEFAULT_PUBLIC_CONFIG.appTitle,
+    adminLoginId: ADMIN_LOGIN_ID,
+    setupCompleted: !!c.setupCompleted,
+    adminCodeIssued,
+  };
+}
+
+function pageTitle_(config) {
+  const c = config || DEFAULT_PUBLIC_CONFIG;
+  const orgName = c.orgName || DEFAULT_PUBLIC_CONFIG.orgName;
+  const appTitle = c.appTitle || DEFAULT_PUBLIC_CONFIG.appTitle;
+  return orgName === appTitle ? orgName : orgName + ' ' + appTitle;
+}
+
+function defaultPartsList_() {
+  return DEFAULT_PART_ROWS.map(([section, part, order]) => ({ section, part, order }));
+}
+
+function doGet() {
+  const start = Date.now();
+  const p = PropertiesService.getScriptProperties();
+  const props = p.getProperties();
+  const boot = {
+    config: publicConfig_(DEFAULT_PUBLIC_CONFIG, props),
+    parts: defaultPartsList_(),
+    activities: DEFAULT_ACTIVITY_ROWS.map(([name]) => name),
+    venues: DEFAULT_VENUE_ROWS.map(([name]) => name),
+    roles: splitCsvList_(DEFAULT_CONFIG_ROWS[3][1]),
+    leaderRole: DEFAULT_CONFIG_ROWS[4][1],
+    timePresets: splitCsvList_(DEFAULT_CONFIG_ROWS[5][1]),
+    calendar: JSON.parse(props.jpHolidayCache || 'null'),
+  };
+  if (props.book) {
+    try {
+      const master = getMaster_(p, props.book, false);
+      if (master) {
+        boot.config = publicConfig_(master.config, props);
+        boot.parts = master.parts;
+        boot.activities = master.activities;
+        boot.venues = master.venues;
+        boot.roles = master.config.roles;
+        boot.leaderRole = master.config.leaderRole;
+        boot.timePresets = master.config.timePresets;
+      }
+    } catch (err) {
+      console.warn('doGet 公開設定の読み込みを省略', err.message);
+    }
+  }
+  const html = HtmlService.createHtmlOutputFromFile('index')
+    .getContent()
+    .replace('/*__BOOT__*/null', () => safeInlineJson_(boot));
+  const page = HtmlService.createHtmlOutput(html)
+    .setTitle(pageTitle_(boot.config))
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  console.log('doGet HTML作成 ' + (Date.now() - start) + ' ms');
+  return page;
+}
+
+function setupMasterBook() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const { id, book } = ensureBook_(p);
+    const master = loadMasterFromBook_(book, p);
+    cacheMaster_(id, master);
+    console.log('マスターブック準備完了: ' + book.getUrl());
+    return { id, url: book.getUrl(), members: master.directory.members.length };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function clearCache() {
+  const p = PropertiesService.getScriptProperties();
+  const id = p.getProperty('book');
+  const cache = CacheService.getScriptCache();
+  const keys = [];
+  if (id) keys.push('days:' + id, 'master:' + id);
+  if (keys.length) cache.removeAll(keys);
+  console.log('キャッシュをクリアしました');
+}
+
+function createSheetWithHeader_(book, name, headers, rows, reuseFirst) {
+  let sheet = null;
+  if (reuseFirst) {
+    const first = book.getSheets()[0];
+    if (first && !first.getDataRange().getValues().some((r) => r.some((v) => v !== ''))) {
+      first.setName(name);
+      sheet = first;
+    }
+  }
+  if (!sheet) sheet = book.insertSheet(name);
+  const all = [headers, ...(rows || [])];
+  sheet.getRange(1, 1, all.length, headers.length).setValues(all);
+  sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
+  sheet.setFrozenRows(1);
+  return sheet;
+}
+
+function ensureBook_(p, opened) {
+  let id = p.getProperty('book');
+  let book = null;
+  let created = false;
+  if (!id) {
+    book = SpreadsheetApp.create(DEFAULT_PUBLIC_CONFIG.orgName);
+    id = book.getId();
+    p.setProperty('book', id);
+    created = true;
+  } else {
+    book = opened || SpreadsheetApp.openById(id);
+  }
+  ensureMasterSheets_(book, created);
+  return { id, book };
+}
+
+function ensureMasterSheets_(book, created) {
+  let changed = false;
+
+  let configSheet = book.getSheetByName(SHEETS.CONFIG);
+  if (!configSheet) {
+    configSheet = createSheetWithHeader_(
+      book,
+      SHEETS.CONFIG,
+      ['キー', '値', '説明'],
+      DEFAULT_CONFIG_ROWS,
+      created,
+    );
+    changed = true;
+  }
+
+  let membersSheet = book.getSheetByName(SHEETS.MEMBERS);
+  if (!membersSheet) {
+    membersSheet = createSheetWithHeader_(
+      book,
+      SHEETS.MEMBERS,
+      ['パート', '氏名', '役職', '権限'],
+      DEFAULT_MEMBER_ROWS,
+      false,
+    );
+    changed = true;
+  } else {
+    const rows = membersSheet.getDataRange().getValues();
+    const hasAdmin = rows.slice(1).some((r) => String(r[1] || '').trim() === SYSTEM_ADMIN_NAME);
+    if (!hasAdmin) {
+      membersSheet.appendRow(DEFAULT_MEMBER_ROWS[0]);
+      changed = true;
+    }
+  }
+
+  let partsSheet = book.getSheetByName(SHEETS.PARTS);
+  if (!partsSheet) {
+    partsSheet = createSheetWithHeader_(
+      book,
+      SHEETS.PARTS,
+      ['セクション', 'パート', '表示順'],
+      DEFAULT_PART_ROWS,
+      false,
+    );
+    changed = true;
+  }
+
+  let activitiesSheet = book.getSheetByName(SHEETS.ACTIVITIES);
+  if (!activitiesSheet) {
+    activitiesSheet = createSheetWithHeader_(
+      book,
+      SHEETS.ACTIVITIES,
+      ['活動内容'],
+      DEFAULT_ACTIVITY_ROWS,
+      false,
+    );
+    changed = true;
+  }
+
+  let venuesSheet = book.getSheetByName(SHEETS.VENUES);
+  if (!venuesSheet) {
+    venuesSheet = createSheetWithHeader_(
+      book,
+      SHEETS.VENUES,
+      ['場所名'],
+      DEFAULT_VENUE_ROWS,
+      false,
+    );
+    changed = true;
+  }
+
+  let scheduleSheet = book.getSheetByName(SHEETS.SCHEDULE);
+  if (!scheduleSheet) {
+    scheduleSheet = book.insertSheet(SHEETS.SCHEDULE);
+    changed = true;
+  }
+
+  let logsSheet = book.getSheetByName(SHEETS.LOGS);
+  if (!logsSheet) {
+    logsSheet = createSheetWithHeader_(
+      book,
+      SHEETS.LOGS,
+      ['日時', '種別', '実行者', '詳細'],
+      [],
+      false,
+    );
+    changed = true;
+  }
+
+  if (changed) SpreadsheetApp.flush();
+}
+
+function readConfigSheet_(book) {
+  const sheet = book.getSheetByName(SHEETS.CONFIG);
+  const map = {};
+  for (const [k, v] of DEFAULT_CONFIG_ROWS) map[k] = v;
+  if (sheet) {
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const key = String(rows[i][0] || '').trim();
+      if (!key) continue;
+      const val = rows[i][1];
+      map[key] = val === null || val === undefined ? '' : String(val).trim();
+    }
+  }
+  const roles = splitCsvList_(map.roles);
+  const timePresets = splitCsvList_(map.timePresets);
+  const revision = Math.max(0, parseInt(map.directoryRevision, 10) || 0);
+  const setupCompleted = String(map.setupCompleted || '').toLowerCase() === 'true';
+  return {
+    orgCode: map.orgCode || DEFAULT_PUBLIC_CONFIG.orgCode,
+    orgName: map.orgName || DEFAULT_PUBLIC_CONFIG.orgName,
+    appTitle: map.appTitle || DEFAULT_PUBLIC_CONFIG.appTitle,
+    adminLoginId: ADMIN_LOGIN_ID,
+    roles,
+    leaderRole: map.leaderRole || '',
+    timePresets,
+    directoryRevision: revision,
+    setupCompleted,
+  };
+}
+
+function setConfigValue_(book, key, value) {
+  const sheet = book.getSheetByName(SHEETS.CONFIG);
+  if (!sheet) return;
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    if (String(rows[i][0] || '').trim() === key) {
+      sheet.getRange(i + 1, 2).setValue(value);
+      return;
+    }
+  }
+  sheet.appendRow([key, value, '']);
+}
+
+function readMembersSheet_(book, revision) {
+  const sheet = book.getSheetByName(SHEETS.MEMBERS);
+  const members = [];
+  if (sheet) {
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const part = String(rows[i][0] || '').trim();
+      const name = String(rows[i][1] || '').trim();
+      if (!name) continue;
+      const jobs = String(rows[i][2] || '')
+        .split(/[,、・]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const rawLevel = String(rows[i][3] || '').trim();
+      const level = name === SYSTEM_ADMIN_NAME
+        ? 'システム管理者'
+        : VALID_LEVELS.includes(rawLevel)
+          ? rawLevel
+          : '団員';
+      members.push({ part: name === SYSTEM_ADMIN_NAME ? '' : part, name, jobs, level });
+    }
+  }
+  if (!members.some((m) => m.name === SYSTEM_ADMIN_NAME)) {
+    members.unshift({ part: '', name: SYSTEM_ADMIN_NAME, jobs: [], level: 'システム管理者' });
+  }
+  return { members, revision };
+}
+
+function writeMembersSheet_(book, members) {
+  const sheet = book.getSheetByName(SHEETS.MEMBERS);
+  const rows = [
+    ['パート', '氏名', '役職', '権限'],
+    ...members.map((m) => [
+      m.name === SYSTEM_ADMIN_NAME ? '' : m.part,
+      m.name,
+      (m.jobs || []).join(','),
+      m.name === SYSTEM_ADMIN_NAME ? 'システム管理者' : m.level || '団員',
+    ]),
+  ];
+  const prevLast = sheet.getLastRow();
+  sheet.getRange(1, 1, rows.length, 4).setValues(rows);
+  if (prevLast > rows.length) {
+    sheet.getRange(rows.length + 1, 1, prevLast - rows.length, 4).clearContent();
+  }
+}
+
+function readPartsSheet_(book) {
+  const sheet = book.getSheetByName(SHEETS.PARTS);
+  const parts = [];
+  if (sheet) {
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const section = String(rows[i][0] || '').trim();
+      const part = String(rows[i][1] || '').trim();
+      if (!part) continue;
+      const rawOrder = Number(rows[i][2]);
+      const order = Number.isFinite(rawOrder) && rows[i][2] !== '' ? rawOrder : i;
+      parts.push({ section: section || '他', part, order });
+    }
+  }
+  parts.sort((a, b) => a.order - b.order);
+  return parts;
+}
+
+function readListSheet_(book, sheetName) {
+  const sheet = book.getSheetByName(sheetName);
+  const names = new Set();
+  if (sheet) {
+    const rows = sheet.getDataRange().getValues();
+    for (let i = 1; i < rows.length; i++) {
+      const name = String(rows[i][0] || '').trim();
+      if (name) names.add(name);
+    }
+  }
+  return [...names];
+}
+
+function writeListSheet_(book, sheetName, header, items) {
+  let sheet = book.getSheetByName(sheetName);
+  if (!sheet) {
+    sheet = createSheetWithHeader_(book, sheetName, [header], [], false);
+  }
+  const rows = [[header], ...items.map((name) => [name])];
+  const prevLast = sheet.getLastRow();
+  sheet.getRange(1, 1, rows.length, 1).setValues(rows);
+  if (prevLast > rows.length) {
+    sheet.getRange(rows.length + 1, 1, prevLast - rows.length, 1).clearContent();
+  }
+}
+
+function appendUniqueMasterItem_(book, sheetName, header, list, value) {
+  const name = String(value || '').trim();
+  if (!name || list.includes(name)) return false;
+  let sheet = book.getSheetByName(sheetName);
+  if (!sheet) sheet = createSheetWithHeader_(book, sheetName, [header], [], false);
+  sheet.appendRow([name]);
+  list.push(name);
+  return true;
+}
+
+function loadMasterFromBook_(book) {
+  ensureMasterSheets_(book, false);
+  const config = readConfigSheet_(book);
+  const directory = readMembersSheet_(book, config.directoryRevision);
+  const parts = readPartsSheet_(book);
+  const activities = readListSheet_(book, SHEETS.ACTIVITIES);
+  const venues = readListSheet_(book, SHEETS.VENUES);
+  return { config, directory, parts, activities, venues };
+}
+
+function cachedMaster_(id) {
+  try {
+    const json = CacheService.getScriptCache().get('master:' + id);
+    const parsed = json ? JSON.parse(json) : null;
+    return parsed && Array.isArray(parsed.activities) ? parsed : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function cacheMaster_(id, master) {
+  try {
+    const json = JSON.stringify(master);
+    if (json.length < 31000 || (json.length < 95000 && Utilities.newBlob(json).getBytes().length < 95000)) {
+      CacheService.getScriptCache().put('master:' + id, json, CACHE_TTL);
+    }
+  } catch (err) {
+    console.warn('マスターキャッシュを省略', err.message);
+  }
+}
+
+function getMaster_(p, id, allowCreate) {
+  if (id) {
+    const cached = cachedMaster_(id);
+    if (cached) return cached;
+  }
+  if (!id && !allowCreate) return null;
+  const book = id ? SpreadsheetApp.openById(id) : ensureBook_(p).book;
+  const bookId = id || book.getId();
+  const master = loadMasterFromBook_(book);
+  cacheMaster_(bookId, master);
+  return master;
+}
+
+function appendLog_(book, type, actorName, detail) {
+  if (!book) return;
+  try {
+    let sheet = book.getSheetByName(SHEETS.LOGS);
+    if (!sheet) {
+      sheet = createSheetWithHeader_(
+        book,
+        SHEETS.LOGS,
+        ['日時', '種別', '実行者', '詳細'],
+        [],
+        false,
+      );
+    }
+    const ts = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm:ss');
+    sheet.appendRow([ts, type, actorName || '', detail || '']);
+  } catch (err) {
+    console.warn('アクセスログの記録を省略', err.message);
+  }
+}
+
+function appendLogById_(id, type, actorName, detail) {
+  if (!id) return;
+  try {
+    appendLog_(SpreadsheetApp.openById(id), type, actorName, detail);
+  } catch (err) {
+    console.warn('アクセスログの記録を省略', err.message);
+  }
+}
+
+function buildSetupStatus_(props, p, directory, config) {
+  const allProps = props || p.getProperties();
+  const adminCodeIssued = !!allProps['issued_' + SYSTEM_ADMIN_NAME];
+  const regularMembers = directory.members.filter((m) => m.name !== SYSTEM_ADMIN_NAME && m.part);
+  const issuedMembers = regularMembers
+    .filter((m) => !!allProps['issued_' + m.name])
+    .map((m) => m.name);
+  return {
+    adminCodeIssued,
+    regularMemberCount: regularMembers.length,
+    issuedMemberCount: issuedMembers.length,
+    issuedMembers,
+    completed: !!config.setupCompleted,
+    canStart: adminCodeIssued && regularMembers.length >= 1 && issuedMembers.length >= 1,
+  };
+}
+
+function memberView_(directory, admin, props, p, config) {
+  const { members, revision } = directory;
+  const view = {
+    roster: members.map((m) => [m.part, m.name, '']),
+    roles: Object.fromEntries(members.map((m) => [m.name, m.jobs])),
+    levels: admin ? Object.fromEntries(members.map((m) => [m.name, m.level])) : {},
+    revision,
+  };
+  if (admin && config) {
+    view.setup = buildSetupStatus_(props, p, directory, config);
+  }
+  return view;
+}
+
+function revokeCode_(p, name) {
+  const key = 'issued_' + name;
+  const hash = p.getProperty(key);
+  if (hash) {
+    p.deleteProperty('access_' + hash);
+    p.deleteProperty(key);
+  }
+}
+
+function digest_(s) {
+  return Utilities.base64EncodeWebSafe(
+    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s),
+  );
+}
+
+function identify_(token, p, directory, props) {
+  if (!token || typeof token !== 'string') return null;
+  const adminIssued = !!(props ? props['issued_' + SYSTEM_ADMIN_NAME] : p.getProperty('issued_' + SYSTEM_ADMIN_NAME));
+  if (!adminIssued && token === INITIAL_ADMIN_PASSWORD) {
+    const adminMember = directory.members.find((m) => m.name === SYSTEM_ADMIN_NAME);
+    if (!adminMember) return null;
+    return {
+      name: SYSTEM_ADMIN_NAME,
+      admin: true,
+      schedule: true,
+      level: 'システム管理者',
+      isSystemAdmin: true,
+      usingInitialPassword: true,
+    };
+  }
+  if (!/^[0-9a-f]{64}$/.test(token)) return null;
+  const key = 'access_' + digest_(token);
+  const name = props ? props[key] : p.getProperty(key);
+  if (!name) return null;
+  const member = directory.members.find((m) => m.name === name);
+  if (!member) return null;
+  const level = member.level;
+  const admin = level === 'システム管理者';
+  const isSystemAdmin = member.name === SYSTEM_ADMIN_NAME || !member.part;
+  return {
+    name,
+    admin,
+    schedule: admin || level === '予定管理者',
+    level,
+    isSystemAdmin,
+    usingInitialPassword: false,
+  };
+}
+
+function saveMember(token, change) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const { id, book } = ensureBook_(p);
+    const master = loadMasterFromBook_(book);
+    const { directory, config } = master;
+    const actor = identify_(token, p, directory, null);
+    if (!actor || !actor.admin) throw Error('管理者専用です');
+    const { action, name, part, jobs, level, revision } = change;
+    if (revision !== directory.revision) throw Error('名簿が更新されました。再読み込みしてください');
+    const members = directory.members;
+    const member = members.find((m) => m.name === name);
+    if (!['add', 'update', 'delete'].includes(action) || (action !== 'add' && !member)) {
+      throw Error('団員を確認してください');
+    }
+    if (name === SYSTEM_ADMIN_NAME && (action === 'delete' || level !== 'システム管理者')) {
+      throw Error('システム管理者の削除や権限変更はできません');
+    }
+    if (actor.name === name && (action === 'delete' || level !== actor.level)) {
+      throw Error('自分の管理者権限の変更・削除はできません');
+    }
+    if (action === 'delete') {
+      revokeCode_(p, name);
+      members.splice(members.indexOf(member), 1);
+    } else {
+      if (!VALID_LEVELS.includes(level) || !Array.isArray(jobs)) {
+        throw Error('権限・役職を確認してください');
+      }
+      const allowedRoles = config.roles || [];
+      const selected = name === SYSTEM_ADMIN_NAME ? [] : allowedRoles.filter((j) => jobs.includes(j));
+      if (action === 'add') {
+        if (
+          typeof name !== 'string' || !name.trim() || name !== name.trim() ||
+          name.length > 24 || name in Object.prototype || /[\x00-\x1f]/.test(name) ||
+          typeof part !== 'string' || !part.trim() || part !== part.trim() || part.length > 16
+        ) {
+          throw Error('氏名とパートを確認してください');
+        }
+        if (members.some((m) => m.name.replace(/\s/g, '') === name.replace(/\s/g, ''))) {
+          throw Error('同じ氏名の団員が登録されています');
+        }
+        members.push({ name, part, jobs: selected, level });
+      } else {
+        member.jobs = selected;
+        member.level = level;
+      }
+    }
+    directory.revision++;
+    config.directoryRevision = directory.revision;
+    writeMembersSheet_(book, members);
+    setConfigValue_(book, 'directoryRevision', String(directory.revision));
+    appendLog_(
+      book,
+      action === 'add' ? '団員追加' : action === 'delete' ? '団員削除' : '団員更新',
+      actor.name,
+      action === 'delete' ? name : name + '（' + level + '）',
+    );
+    SpreadsheetApp.flush();
+    cacheMaster_(id, master);
+    return memberView_(directory, true, null, p, config);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function accessCode(token, name, action) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const id = p.getProperty('book');
+    let book = null;
+    let master = action === 'check' && id ? cachedMaster_(id) : null;
+    if (!master) {
+      const ensured = ensureBook_(p);
+      book = ensured.book;
+      master = loadMasterFromBook_(book);
+      cacheMaster_(ensured.id, master);
+    }
+    const a = identify_(token, p, master.directory, null);
+    const member = master.directory.members.find((m) => m.name === name);
+    if (!a || !a.admin || !member) throw Error('操作権限がありません');
+    const k = 'issued_' + name;
+    const old = p.getProperty(k);
+    if (action === 'check') {
+      return {
+        issued: !!old,
+        level: member.level,
+        setup: buildSetupStatus_(null, p, master.directory, master.config),
+      };
+    }
+    if (!['issue', 'revoke'].includes(action)) throw Error('操作が無効です');
+    if (name === SYSTEM_ADMIN_NAME && action === 'revoke') {
+      throw Error('システム管理者のログインコードは失効できません（再発行のみ可能です）');
+    }
+    revokeCode_(p, name);
+    if (!book && id) book = SpreadsheetApp.openById(id);
+    if (action === 'revoke') {
+      appendLog_(book, 'コード失効', a.name, name);
+      return {
+        issued: false,
+        level: member.level,
+        setup: buildSetupStatus_(null, p, master.directory, master.config),
+      };
+    }
+    const secret = (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '');
+    const h = digest_(secret);
+    p.setProperty(k, h);
+    p.setProperty('access_' + h, name);
+    appendLog_(book, 'コード発行', a.name, name);
+    return {
+      issued: true,
+      level: member.level,
+      id: secret,
+      replacedSelf: name === a.name,
+      setup: buildSetupStatus_(null, p, master.directory, master.config),
+    };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function completeSetup(token) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const { id, book } = ensureBook_(p);
+    const master = loadMasterFromBook_(book);
+    const actor = identify_(token, p, master.directory, null);
+    if (!actor || !actor.admin) throw Error('管理者専用です');
+    const setup = buildSetupStatus_(null, p, master.directory, master.config);
+    if (!setup.adminCodeIssued) {
+      throw Error('先にシステム管理者の新しいログインコードを発行してください');
+    }
+    if (setup.regularMemberCount < 1) {
+      throw Error('先に団員を1名以上登録してください');
+    }
+    if (setup.issuedMemberCount < 1) {
+      throw Error('登録した団員のログインコードを発行してください');
+    }
+    master.config.setupCompleted = true;
+    setConfigValue_(book, 'setupCompleted', 'true');
+    appendLog_(book, '初期セットアップ完了', actor.name, '団員' + setup.regularMemberCount + '名で開始');
+    SpreadsheetApp.flush();
+    cacheMaster_(id, master);
+    const updatedSetup = buildSetupStatus_(null, p, master.directory, master.config);
+    return { ok: true, setup: updatedSetup };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveMasterList(token, kind, items) {
+  if (!['activities', 'venues'].includes(kind)) throw Error('対象のマスターを確認してください');
+  if (!Array.isArray(items) || items.length > 200) throw Error('登録件数を確認してください');
+  const maxLen = kind === 'activities' ? 100 : 60;
+  const cleaned = [];
+  const seen = new Set();
+  for (const raw of items) {
+    if (typeof raw !== 'string') throw Error('入力内容を確認してください');
+    const name = raw.trim();
+    if (!name) continue;
+    if (name.length > maxLen || /[\x00-\x1f]/.test(name)) {
+      throw Error('項目名を確認してください（' + maxLen + '文字以内）');
+    }
+    if (!seen.has(name)) {
+      seen.add(name);
+      cleaned.push(name);
+    }
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const { id, book } = ensureBook_(p);
+    const master = loadMasterFromBook_(book);
+    const actor = identify_(token, p, master.directory, null);
+    if (!actor || !actor.schedule) throw Error('予定の変更権限がありません');
+    const sheetName = kind === 'activities' ? SHEETS.ACTIVITIES : SHEETS.VENUES;
+    const header = kind === 'activities' ? '活動内容' : '場所名';
+    writeListSheet_(book, sheetName, header, cleaned);
+    master[kind] = cleaned;
+    appendLog_(book, sheetName + '更新', actor.name, cleaned.length + '件');
+    SpreadsheetApp.flush();
+    cacheMaster_(id, master);
+    return { kind, items: cleaned };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function reloadMaster(token) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const props = p.getProperties();
+    const { id, book } = ensureBook_(p);
+    const master = loadMasterFromBook_(book);
+    const a = identify_(token, p, master.directory, null);
+    if (!a || !a.schedule) throw Error('操作権限がありません');
+    cacheMaster_(id, master);
+    const sheet = book.getSheetByName(SHEETS.SCHEDULE) || book.insertSheet(SHEETS.SCHEDULE);
+    const values = sheet.getLastRow() > 0 ? sheet.getDataRange().getValues() : [];
+    const x = {};
+    const dayRows = {};
+    values.forEach(([value], i) => {
+      if (!value) return;
+      const [day, list] = JSON.parse(value);
+      x[day] = list;
+      dayRows[day] = i + 1;
+    });
+    for (const d of Object.keys(x)) if (!x[d].length) delete x[d];
+    cacheDays_(id, { x, dayRows });
+    return initialView_(props, p, master, a, { x, dayRows });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function recordLogin(token) {
+  const p = PropertiesService.getScriptProperties();
+  const props = p.getProperties();
+  const id = props.book;
+  if (!id) return false;
+  const master = getMaster_(p, id, false);
+  if (!master) return false;
+  const a = identify_(token, p, master.directory, props);
+  if (!a) return false;
+  appendLogById_(
+    id,
+    'ログイン成功',
+    a.name,
+    a.usingInitialPassword ? '初期パスワードログイン' : '個人コードログイン',
+  );
+  return true;
+}
+
+function validateGuests_(guests) {
+  if (!Array.isArray(guests)) throw Error('ゲストの入力を確認してください');
+  return guests.map((guest) => {
+    const { type, part, name = '', gender = '' } = guest || {};
+    if (
+      !['見学', 'EXT'].includes(type) || typeof part !== 'string' || !part.trim() ||
+      part.length > 16 || typeof name !== 'string' || name.length > 40 ||
+      !['', '男性', '女性', 'その他'].includes(gender)
+    ) {
+      throw Error('ゲストの区分・楽器・名前・性別を確認してください');
+    }
+    return { type, part: part.trim(), name: name.trim(), gender };
+  });
+}
+
+function scheduleView_(result) {
+  if (!result.a.schedule) {
+    for (const list of Object.values(result.x)) {
+      for (const event of list) {
+        for (const guest of event.guests || []) delete guest.gender;
+      }
+    }
+  }
+  return result;
+}
+
+function isPlayableMember_(directory, name) {
+  return directory.members.some((m) => m.name === name && m.name !== SYSTEM_ADMIN_NAME && !!m.part);
+}
+
+function updateAnswer_(q, actor, directory, list) {
+  if (!actor.admin && q.who !== actor.name) throw Error('本人の出欠のみ変更できます');
+  if (!isPlayableMember_(directory, q.who)) throw Error('団員名を確認してください');
+  if (
+    typeof q.memo !== 'string' || q.memo.length > 100 ||
+    !['○ 参加', '× 不参加', '△ 未定', '未回答'].includes(q.status)
+  ) {
+    throw Error('回答内容を確認してください');
+  }
+  const e = list[q.idx];
+  if (!Number.isInteger(q.idx) || !e || JSON.stringify([e.title, e.time, e.place]) !== q.signature) {
+    throw Error('予定が変更されました。再読み込みしてください');
+  }
+  const key = q.who.replace(/\s/g, '');
+  e.rows = e.rows.filter((r) => r.who.replace(/\s/g, '') !== key);
+  if (q.status !== '未回答') e.rows.push({ who: q.who, status: q.status, memo: q.memo });
+  return e.rows;
+}
+
+function attendAll_(q, actor, directory, sheet, x, dayRows) {
+  if ((!actor.admin && actor.name !== q.who) || !isPlayableMember_(directory, q.who)) {
+    throw Error('対象の団員を確認してください');
+  }
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month) || !Array.isArray(q.targets) || !q.targets.length) {
+    throw Error('対象の月と予定を確認してください');
+  }
+  const changed = new Set();
+  const key = q.who.replace(/\s/g, '');
+  let added = 0;
+  const updates = q.targets.map(({ date, idx, signature }) => {
+    const event = x[date]?.[idx];
+    if (
+      typeof date !== 'string' || !date.startsWith(q.month + '-') ||
+      !Number.isInteger(idx) || !event ||
+      JSON.stringify([event.title, event.time, event.place]) !== signature
+    ) {
+      throw Error('予定が変更されました。再読み込みしてください');
+    }
+    if (!event.rows.some((r) => r.who.replace(/\s/g, '') === key)) {
+      event.rows.push({ who: q.who, status: '○ 参加', memo: '' });
+      changed.add(date);
+      added++;
+    }
+    return { date, idx, rows: event.rows };
+  });
+  const days = [...changed].sort((a, b) => dayRows[a] - dayRows[b]);
+  for (let i = 0; i < days.length;) {
+    const start = dayRows[days[i]];
+    const values = [];
+    while (i < days.length && dayRows[days[i]] === start + values.length) {
+      const day = days[i++];
+      values.push([JSON.stringify([day, x[day]])]);
+    }
+    sheet.getRange(start, 1, values.length, 1).setValues(values);
+  }
+  if (added) SpreadsheetApp.flush();
+  return { updates, added };
+}
+
+function cachedDays_(id) {
+  try {
+    const json = CacheService.getScriptCache().get('days:' + id);
+    return json ? JSON.parse(json) : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function cacheDays_(id, days) {
+  try {
+    const json = JSON.stringify(days);
+    if (json.length < 31000 || (json.length < 95000 && Utilities.newBlob(json).getBytes().length < 95000)) {
+      CacheService.getScriptCache().put('days:' + id, json, CACHE_TTL);
+    }
+  } catch (err) {
+    console.warn('予定キャッシュを省略', err.message);
+  }
+}
+
+function initialView_(props, p, master, a, days) {
+  const { config, directory, parts, activities, venues } = master;
+  const calendar = JSON.parse((props && props.jpHolidayCache) || 'null');
+  const setup = buildSetupStatus_(props, p, directory, config);
+  const preferred = a.isSystemAdmin ? '' : a.name;
+  return scheduleView_({
+    ...days,
+    a,
+    calendar,
+    config,
+    parts,
+    activities,
+    venues,
+    setup,
+    ...memberView_(directory, a.admin, props, p, config),
+    preferred: isPlayableMember_(directory, preferred) ? preferred : '',
+  });
+}
+
+function refreshHolidays(token) {
+  const p = PropertiesService.getScriptProperties();
+  const props = p.getProperties();
+  if (!props.book) return null;
+  const master = getMaster_(p, props.book, false);
+  if (!master || !identify_(token, p, master.directory, props)) return null;
+  return readNationalHolidays_(p);
+}
+
+function sync(q) {
+  const reading = !q.date && !q.targets;
+  if (!q || !q.token) return { login: true };
+  const p = PropertiesService.getScriptProperties();
+  const props = p.getProperties();
+  const answering = q.date && !q.title && !q.edit && !q.remove && q.who;
+  let id = props.book || null;
+
+  if (id) {
+    let cachedMaster = null;
+    let cachedDays = null;
+    try {
+      const keys = reading ? ['master:' + id, 'days:' + id] : ['master:' + id];
+      const hit = CacheService.getScriptCache().getAll(keys);
+      if (hit['master:' + id]) {
+        const m = JSON.parse(hit['master:' + id]);
+        if (m && Array.isArray(m.activities)) cachedMaster = m;
+      }
+      if (hit['days:' + id]) cachedDays = JSON.parse(hit['days:' + id]);
+    } catch (e) {}
+    if (cachedMaster) {
+      const a = identify_(q.token, p, cachedMaster.directory, props);
+      if (!a) {
+        appendLogById_(id, 'ログイン失敗', '不明', '無効なログインコード');
+        return { login: true };
+      }
+      if (reading && cachedDays) return initialView_(props, p, cachedMaster, a, cachedDays);
+    }
+  }
+
+  const opened = (reading || answering || q.targets) && id ? SpreadsheetApp.openById(id) : null;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    if (!id) id = p.getProperty('book');
+    const adminIssued = !!p.getProperty('issued_' + SYSTEM_ADMIN_NAME);
+    if (!id && (adminIssued || q.token !== INITIAL_ADMIN_PASSWORD)) {
+      return { login: true };
+    }
+    let master = id ? cachedMaster_(id) : null;
+    let book = opened;
+    if (!id || !master) {
+      const ensured = ensureBook_(p, opened);
+      id = ensured.id;
+      book = ensured.book;
+      if (!master) {
+        master = loadMasterFromBook_(book);
+        cacheMaster_(id, master);
+      }
+    } else if (!book) {
+      book = SpreadsheetApp.openById(id);
+    }
+    const { directory } = master;
+    const latestProps = p.getProperties();
+    const a = identify_(q.token, p, directory, latestProps);
+    if (!a) {
+      appendLog_(book, 'ログイン失敗', '不明', '無効なログインコード');
+      return { login: true };
+    }
+    if ((q.title || q.edit || q.remove) && !a.schedule) throw Error('予定の変更権限がありません');
+    if (reading) {
+      const days = cachedDays_(id);
+      if (days) return initialView_(latestProps, p, master, a, days);
+    }
+
+    let prevCached = null;
+    if (q.date || q.targets) {
+      if (answering && !q.targets) prevCached = cachedDays_(id);
+      try {
+        CacheService.getScriptCache().remove('days:' + id);
+      } catch (err) {
+        console.warn('予定キャッシュの削除に失敗', err.message);
+      }
+    }
+    let sheet = book.getSheetByName(SHEETS.SCHEDULE);
+    if (!sheet) sheet = book.insertSheet(SHEETS.SCHEDULE);
+
+    if (
+      !q.targets && answering && q.revision === directory.revision &&
+      Number.isSafeInteger(q.row) && q.row > 0 && /^\d{4}-\d{2}-\d{2}$/.test(q.date)
+    ) {
+      const cell = sheet.getRange(q.row, 1);
+      const value = cell.getValue();
+      if (value) {
+        const [day, list] = JSON.parse(value);
+        if (day === q.date) {
+          const rows = updateAnswer_(q, a, directory, list);
+          cell.setValue(JSON.stringify([day, list]));
+          appendLog_(book, '出欠登録', a.name, q.date + ' ' + q.who + ' ' + q.status);
+          SpreadsheetApp.flush();
+          if (prevCached && prevCached.x && prevCached.dayRows && prevCached.dayRows[day] === q.row) {
+            prevCached.x[day] = list;
+            cacheDays_(id, prevCached);
+          }
+          return { rows };
+        }
+      }
+    }
+
+    const values = sheet.getLastRow() > 0 ? sheet.getDataRange().getValues() : [];
+    const x = {};
+    const dayRows = {};
+    values.forEach(([value], i) => {
+      if (!value) return;
+      const [day, list] = JSON.parse(value);
+      x[day] = list;
+      dayRows[day] = i + 1;
+    });
+
+    if (q.targets) {
+      const result = attendAll_(q, a, directory, sheet, x, dayRows);
+      if (result.added) appendLog_(book, '一括参加', a.name, q.month + ' ' + q.who + ' ' + result.added + '件');
+      for (const d of Object.keys(x)) if (!x[d].length) delete x[d];
+      cacheDays_(id, { x, dayRows });
+      return result;
+    }
+
+    if (!q.date) {
+      for (const d of Object.keys(x)) if (!x[d].length) delete x[d];
+      cacheDays_(id, { x, dayRows });
+      return initialView_(latestProps, p, master, a, { x, dayRows });
+    }
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(q.date)) throw Error('日付を確認してください');
+    if (!x[q.date]) x[q.date] = [];
+    const list = x[q.date];
+    const e = list[q.idx];
+    if (q.edit || q.remove) {
+      if (
+        !Number.isInteger(q.idx) ||
+        !e ||
+        JSON.stringify([e.title, e.time, e.place]) !== q.signature ||
+        (e.guestRevision || 0) !== (q.guestRevision || 0)
+      ) {
+        throw Error('予定が変更されました。再読み込みしてください');
+      }
+    }
+
+    let logType = '';
+    let logDetail = '';
+    if (q.remove) {
+      logType = '予定削除';
+      logDetail = q.date + ' ' + e.title;
+      list.splice(q.idx, 1);
+    } else if (q.title) {
+      if (q.title.length > 100 || q.time.length > 40 || q.place.length > 60) {
+        throw Error('予定を確認してください');
+      }
+      if (
+        list.some(
+          (item, i) =>
+            (!q.edit || i !== q.idx) &&
+            item.title === q.title &&
+            item.time === q.time &&
+            item.place === q.place,
+        )
+      ) {
+        throw Error('この予定は登録済みです');
+      }
+      const guests = validateGuests_(q.guests === undefined ? (q.edit && e.guests) || [] : q.guests);
+      const item = {
+        title: q.title,
+        time: q.time,
+        place: q.place,
+        rows: q.edit ? e.rows : [],
+        guests,
+        guestRevision: (q.edit ? e.guestRevision || 0 : 0) + 1,
+      };
+      if (q.edit) {
+        list[q.idx] = item;
+        logType = '予定変更';
+      } else {
+        list.push(item);
+        logType = '予定登録';
+      }
+      logDetail = q.date + ' ' + q.title;
+    } else {
+      updateAnswer_(q, a, directory, list);
+      logType = '出欠登録';
+      logDetail = q.date + ' ' + q.who + ' ' + q.status;
+    }
+
+    if (!dayRows[q.date]) dayRows[q.date] = values.length + 1;
+    sheet.getRange(dayRows[q.date], 1).setValue(JSON.stringify([q.date, x[q.date]]));
+    let masterUpdated = false;
+    if (q.title && !q.remove) {
+      if (appendUniqueMasterItem_(book, SHEETS.ACTIVITIES, '活動内容', master.activities, q.title)) {
+        masterUpdated = true;
+      }
+      if (appendUniqueMasterItem_(book, SHEETS.VENUES, '場所名', master.venues, q.place)) {
+        masterUpdated = true;
+      }
+    }
+    appendLog_(book, logType, a.name, logDetail);
+    SpreadsheetApp.flush();
+    if (masterUpdated) cacheMaster_(id, master);
+    for (const d of Object.keys(x)) if (!x[d].length) delete x[d];
+    cacheDays_(id, { x, dayRows });
+    return initialView_(latestProps, p, master, a, { x, dayRows });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function readNationalHolidays_(p) {
+  const now = Date.now();
+  const today = Utilities.formatDate(new Date(now), 'Asia/Tokyo', 'yyyy-MM-dd');
+  const minYear = Number(today.slice(0, 4));
+  const old = JSON.parse(p.getProperty('jpHolidayCache') || '{"days":{},"updated":""}');
+  if (old.updated === today || Number(p.getProperty('jpHolidayRetry')) > now) return old;
+  try {
+    const res = UrlFetchApp.fetch('https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv', {
+      muteHttpExceptions: true,
+    });
+    if (res.getResponseCode() !== 200) throw Error('HTTP ' + res.getResponseCode());
+    let csv = res.getContentText('UTF-8');
+    if (!csv.includes('元日')) csv = res.getContentText('Shift_JIS');
+    const rows = Utilities.parseCsv(csv);
+    const days = {};
+    const counts = {};
+    for (const row of rows.slice(1)) {
+      if (!row.join('').trim()) continue;
+      const match = String(row[0])
+        .trim()
+        .match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})$/);
+      if (!match) throw Error('日付形式');
+      const y = +match[1];
+      const m = +match[2];
+      const d = +match[3];
+      if (y < minYear) continue;
+      const key = [y, String(m).padStart(2, '0'), String(d).padStart(2, '0')].join('-');
+      const label = String(row[1] || '').trim();
+      if (
+        !label ||
+        label.includes('\uFFFD') ||
+        label.length > 48 ||
+        days[key] ||
+        new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10) !== key
+      ) {
+        throw Error('祝日データ不正');
+      }
+      days[key] = label;
+      counts[y] = (counts[y] || 0) + 1;
+    }
+    if (
+      !counts[minYear] ||
+      Object.keys(counts).some((y) => counts[y] < 15 || days[y + '-01-01'] !== '元日') ||
+      Object.keys(old.days).some((k) => Number(k.slice(0, 4)) >= minYear && !counts[k.slice(0, 4)])
+    ) {
+      throw Error('収録年の不足');
+    }
+    for (const key of Object.keys(days)) {
+      if (days[key] !== '休日') continue;
+      const dt = new Date(key + 'T00:00:00Z');
+      let label = '国民の休日';
+      for (let i = 1; i <= 7; i++) {
+        dt.setUTCDate(dt.getUTCDate() - 1);
+        const n = days[dt.toISOString().slice(0, 10)];
+        if (!n || ['休日', '振替休日', '国民の休日'].includes(n)) break;
+        if (dt.getUTCDay() === 0) {
+          label = '振替休日';
+          break;
+        }
+      }
+      days[key] = label;
+    }
+    const record = { days, updated: today };
+    p.setProperty('jpHolidayCache', JSON.stringify(record));
+    p.deleteProperty('jpHolidayRetry');
+    return record;
+  } catch (err) {
+    console.warn('祝日更新を保留: ' + err.message);
+    p.setProperty('jpHolidayRetry', String(now + 3600000));
+    return old;
+  }
+}
+
+function checkCalendar() {
+  const out = readNationalHolidays_(PropertiesService.getScriptProperties());
+  console.log(JSON.stringify([out.updated, Object.keys(out.days).length]));
+}
