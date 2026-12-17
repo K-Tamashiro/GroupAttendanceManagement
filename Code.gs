@@ -7,6 +7,7 @@ const ADMIN_LOGIN_ID = 'gam-administrator';
 const SHEETS = {
   CONFIG: '設定',
   MEMBERS: '団員マスター',
+  SECTIONS: 'セクションマスター',
   PARTS: 'パートマスター',
   ACTIVITIES: '活動内容マスター',
   VENUES: '場所マスター',
@@ -26,7 +27,13 @@ const DEFAULT_CONFIG_ROWS = [
 ];
 
 const DEFAULT_MEMBER_ROWS = [
-  ['', SYSTEM_ADMIN_NAME, '', 'システム管理者'],
+  ['', SYSTEM_ADMIN_NAME, '', 'システム管理者', '', ''],
+];
+
+const DEFAULT_SECTION_ROWS = [
+  ['木管'],
+  ['金管'],
+  ['打'],
 ];
 
 const DEFAULT_PART_ROWS = [
@@ -76,9 +83,9 @@ function publicConfig_(config, props) {
   const c = config || DEFAULT_PUBLIC_CONFIG;
   const adminCodeIssued = !!(props && props['issued_' + SYSTEM_ADMIN_NAME]);
   return {
-    orgCode: c.orgCode || DEFAULT_PUBLIC_CONFIG.orgCode,
+    orgCode: c.orgCode !== undefined ? String(c.orgCode).trim() : DEFAULT_PUBLIC_CONFIG.orgCode,
     orgName: c.orgName || DEFAULT_PUBLIC_CONFIG.orgName,
-    appTitle: c.appTitle || DEFAULT_PUBLIC_CONFIG.appTitle,
+    appTitle: c.appTitle !== undefined ? String(c.appTitle).trim() : DEFAULT_PUBLIC_CONFIG.appTitle,
     adminLoginId: ADMIN_LOGIN_ID,
     setupCompleted: !!c.setupCompleted,
     adminCodeIssued,
@@ -86,10 +93,20 @@ function publicConfig_(config, props) {
 }
 
 function pageTitle_(config) {
-  const c = config || DEFAULT_PUBLIC_CONFIG;
-  const orgName = c.orgName || DEFAULT_PUBLIC_CONFIG.orgName;
-  const appTitle = c.appTitle || DEFAULT_PUBLIC_CONFIG.appTitle;
-  return orgName === appTitle ? orgName : orgName + ' ' + appTitle;
+  const c = publicConfig_(config);
+  return !c.appTitle || c.orgName === c.appTitle ? c.orgName : c.orgName + ' ' + c.appTitle;
+}
+
+function mergeUniqueLists_(baseList, extraList) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of [...(baseList || []), ...(extraList || [])]) {
+    const val = String(raw || '').trim();
+    if (!val || seen.has(val)) continue;
+    seen.add(val);
+    out.push(val);
+  }
+  return out;
 }
 
 function defaultPartsList_() {
@@ -102,6 +119,7 @@ function doGet() {
   const props = p.getProperties();
   const boot = {
     config: publicConfig_(DEFAULT_PUBLIC_CONFIG, props),
+    sections: DEFAULT_SECTION_ROWS.map(([name]) => name),
     parts: defaultPartsList_(),
     activities: DEFAULT_ACTIVITY_ROWS.map(([name]) => name),
     venues: DEFAULT_VENUE_ROWS.map(([name]) => name),
@@ -115,6 +133,7 @@ function doGet() {
       const master = getMaster_(p, props.book, false);
       if (master) {
         boot.config = publicConfig_(master.config, props);
+        boot.sections = master.sections;
         boot.parts = master.parts;
         boot.activities = master.activities;
         boot.venues = master.venues;
@@ -214,7 +233,7 @@ function ensureMasterSheets_(book, created) {
     membersSheet = createSheetWithHeader_(
       book,
       SHEETS.MEMBERS,
-      ['パート', '氏名', '役職', '権限'],
+      ['パート', '氏名', '役職', '権限', '入団日', '在籍'],
       DEFAULT_MEMBER_ROWS,
       false,
     );
@@ -235,6 +254,22 @@ function ensureMasterSheets_(book, created) {
       SHEETS.PARTS,
       ['セクション', 'パート', '表示順'],
       DEFAULT_PART_ROWS,
+      false,
+    );
+    changed = true;
+  }
+
+  let sectionsSheet = book.getSheetByName(SHEETS.SECTIONS);
+  if (!sectionsSheet) {
+    const initialSections = mergeUniqueLists_(
+      DEFAULT_SECTION_ROWS.map(([name]) => name),
+      readPartsSheet_(book).map((p) => p.section),
+    );
+    sectionsSheet = createSheetWithHeader_(
+      book,
+      SHEETS.SECTIONS,
+      ['セクション名'],
+      initialSections.map((name) => [name]),
       false,
     );
     changed = true;
@@ -303,9 +338,9 @@ function readConfigSheet_(book) {
   const revision = Math.max(0, parseInt(map.directoryRevision, 10) || 0);
   const setupCompleted = String(map.setupCompleted || '').toLowerCase() === 'true';
   return {
-    orgCode: map.orgCode || DEFAULT_PUBLIC_CONFIG.orgCode,
+    orgCode: map.orgCode !== undefined ? map.orgCode : DEFAULT_PUBLIC_CONFIG.orgCode,
     orgName: map.orgName || DEFAULT_PUBLIC_CONFIG.orgName,
-    appTitle: map.appTitle || DEFAULT_PUBLIC_CONFIG.appTitle,
+    appTitle: map.appTitle !== undefined ? map.appTitle : DEFAULT_PUBLIC_CONFIG.appTitle,
     adminLoginId: ADMIN_LOGIN_ID,
     roles,
     leaderRole: map.leaderRole || '',
@@ -328,6 +363,38 @@ function setConfigValue_(book, key, value) {
   sheet.appendRow([key, value, '']);
 }
 
+function normalizeDateString_(val) {
+  if (val === null || val === undefined || val === '') return '';
+  if (val instanceof Date && !isNaN(val.getTime())) {
+    return Utilities.formatDate(val, 'Asia/Tokyo', 'yyyy-MM-dd');
+  }
+  const s = String(val).trim().replace(/\//g, '-');
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (!m) return '';
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  const key = [y, String(mo).padStart(2, '0'), String(d).padStart(2, '0')].join('-');
+  return new Date(Date.UTC(y, mo - 1, d)).toISOString().slice(0, 10) === key ? key : '';
+}
+
+function memberTenureFormula_(rowNum) {
+  const ref = 'E' + rowNum;
+  return (
+    '=IF(' +
+    ref +
+    '="","",IF(' +
+    ref +
+    '>TODAY(),"入団予定",DATEDIF(' +
+    ref +
+    ',TODAY(),"Y")&"年"&(TODAY()-EDATE(' +
+    ref +
+    ',DATEDIF(' +
+    ref +
+    ',TODAY(),"Y")*12)+1)&"日目"))'
+  );
+}
+
 function readMembersSheet_(book, revision) {
   const sheet = book.getSheetByName(SHEETS.MEMBERS);
   const members = [];
@@ -347,11 +414,12 @@ function readMembersSheet_(book, revision) {
         : VALID_LEVELS.includes(rawLevel)
           ? rawLevel
           : '団員';
-      members.push({ part: name === SYSTEM_ADMIN_NAME ? '' : part, name, jobs, level });
+      const joined = name === SYSTEM_ADMIN_NAME ? '' : normalizeDateString_(rows[i][4]);
+      members.push({ part: name === SYSTEM_ADMIN_NAME ? '' : part, name, jobs, level, joined });
     }
   }
   if (!members.some((m) => m.name === SYSTEM_ADMIN_NAME)) {
-    members.unshift({ part: '', name: SYSTEM_ADMIN_NAME, jobs: [], level: 'システム管理者' });
+    members.unshift({ part: '', name: SYSTEM_ADMIN_NAME, jobs: [], level: 'システム管理者', joined: '' });
   }
   return { members, revision };
 }
@@ -359,18 +427,23 @@ function readMembersSheet_(book, revision) {
 function writeMembersSheet_(book, members) {
   const sheet = book.getSheetByName(SHEETS.MEMBERS);
   const rows = [
-    ['パート', '氏名', '役職', '権限'],
-    ...members.map((m) => [
-      m.name === SYSTEM_ADMIN_NAME ? '' : m.part,
-      m.name,
-      (m.jobs || []).join(','),
-      m.name === SYSTEM_ADMIN_NAME ? 'システム管理者' : m.level || '団員',
-    ]),
+    ['パート', '氏名', '役職', '権限', '入団日', '在籍'],
+    ...members.map((m, i) => {
+      const isSysAdmin = m.name === SYSTEM_ADMIN_NAME;
+      return [
+        isSysAdmin ? '' : m.part,
+        m.name,
+        (m.jobs || []).join(','),
+        isSysAdmin ? 'システム管理者' : m.level || '団員',
+        isSysAdmin ? '' : m.joined || '',
+        isSysAdmin ? '' : memberTenureFormula_(i + 2),
+      ];
+    }),
   ];
   const prevLast = sheet.getLastRow();
-  sheet.getRange(1, 1, rows.length, 4).setValues(rows);
+  sheet.getRange(1, 1, rows.length, 6).setValues(rows);
   if (prevLast > rows.length) {
-    sheet.getRange(rows.length + 1, 1, prevLast - rows.length, 4).clearContent();
+    sheet.getRange(rows.length + 1, 1, prevLast - rows.length, 6).clearContent();
   }
 }
 
@@ -390,6 +463,28 @@ function readPartsSheet_(book) {
   }
   parts.sort((a, b) => a.order - b.order);
   return parts;
+}
+
+function writePartsSheet_(book, parts) {
+  let sheet = book.getSheetByName(SHEETS.PARTS);
+  if (!sheet) {
+    sheet = createSheetWithHeader_(
+      book,
+      SHEETS.PARTS,
+      ['セクション', 'パート', '表示順'],
+      [],
+      false,
+    );
+  }
+  const rows = [
+    ['セクション', 'パート', '表示順'],
+    ...parts.map((p, i) => [p.section || '他', p.part, i + 1]),
+  ];
+  const prevLast = sheet.getLastRow();
+  sheet.getRange(1, 1, rows.length, 3).setValues(rows);
+  if (prevLast > rows.length) {
+    sheet.getRange(rows.length + 1, 1, prevLast - rows.length, 3).clearContent();
+  }
 }
 
 function readListSheet_(book, sheetName) {
@@ -432,17 +527,18 @@ function loadMasterFromBook_(book) {
   ensureMasterSheets_(book, false);
   const config = readConfigSheet_(book);
   const directory = readMembersSheet_(book, config.directoryRevision);
+  const sections = readListSheet_(book, SHEETS.SECTIONS);
   const parts = readPartsSheet_(book);
   const activities = readListSheet_(book, SHEETS.ACTIVITIES);
   const venues = readListSheet_(book, SHEETS.VENUES);
-  return { config, directory, parts, activities, venues };
+  return { config, directory, sections, parts, activities, venues };
 }
 
 function cachedMaster_(id) {
   try {
     const json = CacheService.getScriptCache().get('master:' + id);
     const parsed = json ? JSON.parse(json) : null;
-    return parsed && Array.isArray(parsed.activities) ? parsed : null;
+    return parsed && Array.isArray(parsed.activities) && Array.isArray(parsed.sections) ? parsed : null;
   } catch (err) {
     return null;
   }
@@ -523,6 +619,7 @@ function memberView_(directory, admin, props, p, config) {
   const view = {
     roster: members.map((m) => [m.part, m.name, '']),
     roles: Object.fromEntries(members.map((m) => [m.name, m.jobs])),
+    joined: Object.fromEntries(members.map((m) => [m.name, m.joined || ''])),
     levels: admin ? Object.fromEntries(members.map((m) => [m.name, m.level])) : {},
     revision,
   };
@@ -591,7 +688,7 @@ function saveMember(token, change) {
     const { directory, config } = master;
     const actor = identify_(token, p, directory, null);
     if (!actor || !actor.admin) throw Error('管理者専用です');
-    const { action, name, part, jobs, level, revision } = change;
+    const { action, name, part, jobs, level, joined, revision } = change;
     if (revision !== directory.revision) throw Error('名簿が更新されました。再読み込みしてください');
     const members = directory.members;
     const member = members.find((m) => m.name === name);
@@ -611,21 +708,34 @@ function saveMember(token, change) {
       if (!VALID_LEVELS.includes(level) || !Array.isArray(jobs)) {
         throw Error('権限・役職を確認してください');
       }
+      const rawJoined = joined === undefined || joined === null ? '' : String(joined).trim();
+      const cleanJoined = rawJoined ? normalizeDateString_(rawJoined) : '';
+      if (rawJoined && !cleanJoined) throw Error('入団日の形式を確認してください');
       const allowedRoles = config.roles || [];
       const selected = name === SYSTEM_ADMIN_NAME ? [] : allowedRoles.filter((j) => jobs.includes(j));
       if (action === 'add') {
         if (
           typeof name !== 'string' || !name.trim() || name !== name.trim() ||
           name.length > 24 || name in Object.prototype || /[\x00-\x1f]/.test(name) ||
-          typeof part !== 'string' || !part.trim() || part !== part.trim() || part.length > 16
+          typeof part !== 'string' || !part.trim() || part !== part.trim() || part.length > 16 || /[\x00-\x1f]/.test(part)
         ) {
           throw Error('氏名とパートを確認してください');
         }
         if (members.some((m) => m.name.replace(/\s/g, '') === name.replace(/\s/g, ''))) {
           throw Error('同じ氏名の団員が登録されています');
         }
-        members.push({ name, part, jobs: selected, level });
+        members.push({ name, part, jobs: selected, level, joined: cleanJoined });
       } else {
+        if (name !== SYSTEM_ADMIN_NAME) {
+          if (
+            typeof part !== 'string' || !part.trim() || part !== part.trim() ||
+            part.length > 16 || /[\x00-\x1f]/.test(part)
+          ) {
+            throw Error('パートを確認してください');
+          }
+          member.part = part;
+          member.joined = cleanJoined;
+        }
         member.jobs = selected;
         member.level = level;
       }
@@ -638,7 +748,7 @@ function saveMember(token, change) {
       book,
       action === 'add' ? '団員追加' : action === 'delete' ? '団員削除' : '団員更新',
       actor.name,
-      action === 'delete' ? name : name + '（' + level + '）',
+      action === 'delete' ? name : name + '（' + (part ? part + ' / ' : '') + level + '）',
     );
     SpreadsheetApp.flush();
     cacheMaster_(id, master);
@@ -736,10 +846,47 @@ function completeSetup(token) {
   }
 }
 
+function saveHeaderConfig(token, payload) {
+  if (!payload || typeof payload !== 'object') throw Error('入力内容を確認してください');
+  const orgCode = String(payload.orgCode === undefined || payload.orgCode === null ? '' : payload.orgCode).trim();
+  const orgName = String(payload.orgName === undefined || payload.orgName === null ? '' : payload.orgName).trim();
+  const appTitle = String(payload.appTitle === undefined || payload.appTitle === null ? '' : payload.appTitle).trim();
+  if (!orgName || orgName.length > 40 || /[\x00-\x1f]/.test(orgName)) {
+    throw Error('団体名を確認してください（1〜40文字）');
+  }
+  if (orgCode.length > 24 || /[\x00-\x1f]/.test(orgCode)) {
+    throw Error('団体略称を確認してください（24文字以内）');
+  }
+  if (appTitle.length > 40 || /[\x00-\x1f]/.test(appTitle)) {
+    throw Error('アプリ種別名を確認してください（40文字以内）');
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const { id, book } = ensureBook_(p);
+    const master = loadMasterFromBook_(book);
+    const actor = identify_(token, p, master.directory, null);
+    if (!actor || !actor.admin) throw Error('管理者専用です');
+    setConfigValue_(book, 'orgCode', orgCode);
+    setConfigValue_(book, 'orgName', orgName);
+    setConfigValue_(book, 'appTitle', appTitle);
+    master.config.orgCode = orgCode;
+    master.config.orgName = orgName;
+    master.config.appTitle = appTitle;
+    appendLog_(book, 'タイトル設定更新', actor.name, [orgCode, orgName, appTitle].filter(Boolean).join(' '));
+    SpreadsheetApp.flush();
+    cacheMaster_(id, master);
+    return { orgCode, orgName, appTitle };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
 function saveMasterList(token, kind, items) {
-  if (!['activities', 'venues'].includes(kind)) throw Error('対象のマスターを確認してください');
+  if (!['activities', 'venues', 'sections'].includes(kind)) throw Error('対象のマスターを確認してください');
   if (!Array.isArray(items) || items.length > 200) throw Error('登録件数を確認してください');
-  const maxLen = kind === 'activities' ? 100 : 60;
+  const maxLen = kind === 'activities' ? 100 : kind === 'venues' ? 60 : 16;
   const cleaned = [];
   const seen = new Set();
   for (const raw of items) {
@@ -761,15 +908,70 @@ function saveMasterList(token, kind, items) {
     const { id, book } = ensureBook_(p);
     const master = loadMasterFromBook_(book);
     const actor = identify_(token, p, master.directory, null);
-    if (!actor || !actor.schedule) throw Error('予定の変更権限がありません');
-    const sheetName = kind === 'activities' ? SHEETS.ACTIVITIES : SHEETS.VENUES;
-    const header = kind === 'activities' ? '活動内容' : '場所名';
+    if (kind === 'sections') {
+      if (!actor || !actor.admin) throw Error('管理者専用です');
+    } else if (!actor || !actor.schedule) {
+      throw Error('予定の変更権限がありません');
+    }
+    const sheetName =
+      kind === 'activities' ? SHEETS.ACTIVITIES : kind === 'venues' ? SHEETS.VENUES : SHEETS.SECTIONS;
+    const header =
+      kind === 'activities' ? '活動内容' : kind === 'venues' ? '場所名' : 'セクション名';
     writeListSheet_(book, sheetName, header, cleaned);
     master[kind] = cleaned;
     appendLog_(book, sheetName + '更新', actor.name, cleaned.length + '件');
     SpreadsheetApp.flush();
     cacheMaster_(id, master);
     return { kind, items: cleaned };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function savePartMaster(token, payload) {
+  if (!payload || !Array.isArray(payload.parts) || payload.parts.length > 100) {
+    throw Error('パート一覧を確認してください');
+  }
+  const cleanedParts = [];
+  const seenParts = new Set();
+  for (const raw of payload.parts) {
+    if (!raw || typeof raw !== 'object') throw Error('パートの入力内容を確認してください');
+    const part = String(raw.part || '').trim();
+    if (!part) continue;
+    if (part.length > 16 || /[\x00-\x1f]/.test(part)) {
+      throw Error('パート名を確認してください（16文字以内）');
+    }
+    const section = String(raw.section || '').trim() || '他';
+    if (section.length > 16 || /[\x00-\x1f]/.test(section)) {
+      throw Error('セクション名を確認してください（16文字以内）');
+    }
+    const partKey = part.toLowerCase();
+    if (seenParts.has(partKey)) continue;
+    seenParts.add(partKey);
+    cleanedParts.push({ section, part, order: cleanedParts.length + 1 });
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const { id, book } = ensureBook_(p);
+    const master = loadMasterFromBook_(book);
+    const actor = identify_(token, p, master.directory, null);
+    if (!actor || !actor.admin) throw Error('管理者専用です');
+    writePartsSheet_(book, cleanedParts);
+    master.parts = cleanedParts;
+    for (const item of cleanedParts) {
+      if (item.section && item.section !== '他') {
+        appendUniqueMasterItem_(book, SHEETS.SECTIONS, 'セクション名', master.sections, item.section);
+      }
+    }
+    appendLog_(book, 'パートマスター更新', actor.name, cleanedParts.length + '件');
+    SpreadsheetApp.flush();
+    cacheMaster_(id, master);
+    return {
+      parts: cleanedParts,
+      sections: master.sections,
+    };
   } finally {
     lock.releaseLock();
   }
@@ -932,7 +1134,7 @@ function cacheDays_(id, days) {
 }
 
 function initialView_(props, p, master, a, days) {
-  const { config, directory, parts, activities, venues } = master;
+  const { config, directory, sections, parts, activities, venues } = master;
   const calendar = JSON.parse((props && props.jpHolidayCache) || 'null');
   const setup = buildSetupStatus_(props, p, directory, config);
   const preferred = a.isSystemAdmin ? '' : a.name;
@@ -941,6 +1143,7 @@ function initialView_(props, p, master, a, days) {
     a,
     calendar,
     config,
+    sections,
     parts,
     activities,
     venues,
@@ -975,7 +1178,7 @@ function sync(q) {
       const hit = CacheService.getScriptCache().getAll(keys);
       if (hit['master:' + id]) {
         const m = JSON.parse(hit['master:' + id]);
-        if (m && Array.isArray(m.activities)) cachedMaster = m;
+        if (m && Array.isArray(m.activities) && Array.isArray(m.sections)) cachedMaster = m;
       }
       if (hit['days:' + id]) cachedDays = JSON.parse(hit['days:' + id]);
     } catch (e) {}
