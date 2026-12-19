@@ -65,6 +65,77 @@ const DEFAULT_PUBLIC_CONFIG = {
   setupCompleted: false,
   adminCodeIssued: false,
 };
+// CacheService は1キー100KBまで。日本語は1文字最大3バイトなので30000文字ごとに分割して保存する。
+const CACHE_CHUNK_CHARS = 30000;
+const CACHE_MAX_CHUNKS = 60;
+const DAYS_GEN_PREFIX = 'daysgen:';
+
+function cachePutLarge_(cache, key, json) {
+  if (json.length <= CACHE_CHUNK_CHARS) {
+    cache.put(key, json, CACHE_TTL);
+    return true;
+  }
+  const parts = [];
+  for (let i = 0; i < json.length; ) {
+    let end = Math.min(i + CACHE_CHUNK_CHARS, json.length);
+    const code = json.charCodeAt(end - 1);
+    // サロゲートペアを分断しない。
+    if (end < json.length && code >= 0xd800 && code <= 0xdbff) end--;
+    parts.push(json.slice(i, end));
+    i = end;
+  }
+  if (parts.length > CACHE_MAX_CHUNKS) {
+    cache.remove(key);
+    return false;
+  }
+  // 書き込みごとに別名の分割キーを使い、古い断片と混ざらないようにする。
+  const stamp = Utilities.getUuid().replace(/-/g, '').slice(0, 12);
+  const chunks = {};
+  parts.forEach((s, i) => (chunks[key + ':' + stamp + ':' + i] = s));
+  cache.putAll(chunks, CACHE_TTL);
+  cache.put(key, '#chunks:' + stamp + ':' + parts.length, CACHE_TTL);
+  return true;
+}
+
+function cacheGetLarge_(cache, keys) {
+  const heads = cache.getAll(keys);
+  const out = {};
+  const pending = {};
+  const chunkKeys = [];
+  for (const key of keys) {
+    const head = heads[key];
+    if (head === null || head === undefined) continue;
+    const m = /^#chunks:([0-9a-f]+):(\d+)$/.exec(head);
+    if (!m) {
+      out[key] = head;
+      continue;
+    }
+    const list = [];
+    for (let i = 0; i < Number(m[2]); i++) list.push(key + ':' + m[1] + ':' + i);
+    pending[key] = list;
+    chunkKeys.push(...list);
+  }
+  if (chunkKeys.length) {
+    const got = cache.getAll(chunkKeys);
+    for (const [key, list] of Object.entries(pending)) {
+      // 断片が1つでも追い出されていればキャッシュなしとして扱う。
+      if (list.every((k) => typeof got[k] === 'string')) out[key] = list.map((k) => got[k]).join('');
+    }
+  }
+  return out;
+}
+
+// 同じ実行中は getSheetByName の結果を使い回す（見つからない場合は毎回確認する）。
+const SHEET_MEMO_ = new WeakMap();
+function sheet_(book, name) {
+  let memo = SHEET_MEMO_.get(book);
+  if (!memo) {
+    memo = {};
+    SHEET_MEMO_.set(book, memo);
+  }
+  if (!memo[name]) memo[name] = book.getSheetByName(name);
+  return memo[name];
+}
 
 function safeInlineJson_(value) {
   return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (c) =>
@@ -161,7 +232,7 @@ function setupMasterBook() {
   try {
     const p = PropertiesService.getScriptProperties();
     const { id, book } = ensureBook_(p);
-    const master = loadMasterFromBook_(book, p);
+    const master = loadMasterFromBook_(book, true);
     cacheMaster_(id, master);
     console.log('マスターブック準備完了: ' + book.getUrl());
     return { id, url: book.getUrl(), members: master.directory.members.length };
@@ -175,7 +246,7 @@ function clearCache() {
   const id = p.getProperty('book');
   const cache = CacheService.getScriptCache();
   const keys = [];
-  if (id) keys.push('days:' + id, 'master:' + id);
+  if (id) keys.push('days:' + id, 'master:' + id, DAYS_GEN_PREFIX + id);
   if (keys.length) cache.removeAll(keys);
   console.log('キャッシュをクリアしました');
 }
@@ -216,7 +287,7 @@ function ensureBook_(p, opened) {
 function ensureMasterSheets_(book, created) {
   let changed = false;
 
-  let configSheet = book.getSheetByName(SHEETS.CONFIG);
+  let configSheet = sheet_(book, SHEETS.CONFIG);
   if (!configSheet) {
     configSheet = createSheetWithHeader_(
       book,
@@ -228,7 +299,7 @@ function ensureMasterSheets_(book, created) {
     changed = true;
   }
 
-  let membersSheet = book.getSheetByName(SHEETS.MEMBERS);
+  let membersSheet = sheet_(book, SHEETS.MEMBERS);
   if (!membersSheet) {
     membersSheet = createSheetWithHeader_(
       book,
@@ -247,7 +318,7 @@ function ensureMasterSheets_(book, created) {
     }
   }
 
-  let partsSheet = book.getSheetByName(SHEETS.PARTS);
+  let partsSheet = sheet_(book, SHEETS.PARTS);
   if (!partsSheet) {
     partsSheet = createSheetWithHeader_(
       book,
@@ -259,7 +330,7 @@ function ensureMasterSheets_(book, created) {
     changed = true;
   }
 
-  let sectionsSheet = book.getSheetByName(SHEETS.SECTIONS);
+  let sectionsSheet = sheet_(book, SHEETS.SECTIONS);
   if (!sectionsSheet) {
     const initialSections = mergeUniqueLists_(
       DEFAULT_SECTION_ROWS.map(([name]) => name),
@@ -275,7 +346,7 @@ function ensureMasterSheets_(book, created) {
     changed = true;
   }
 
-  let activitiesSheet = book.getSheetByName(SHEETS.ACTIVITIES);
+  let activitiesSheet = sheet_(book, SHEETS.ACTIVITIES);
   if (!activitiesSheet) {
     activitiesSheet = createSheetWithHeader_(
       book,
@@ -287,7 +358,7 @@ function ensureMasterSheets_(book, created) {
     changed = true;
   }
 
-  let venuesSheet = book.getSheetByName(SHEETS.VENUES);
+  let venuesSheet = sheet_(book, SHEETS.VENUES);
   if (!venuesSheet) {
     venuesSheet = createSheetWithHeader_(
       book,
@@ -299,13 +370,13 @@ function ensureMasterSheets_(book, created) {
     changed = true;
   }
 
-  let scheduleSheet = book.getSheetByName(SHEETS.SCHEDULE);
+  let scheduleSheet = sheet_(book, SHEETS.SCHEDULE);
   if (!scheduleSheet) {
     scheduleSheet = book.insertSheet(SHEETS.SCHEDULE);
     changed = true;
   }
 
-  let logsSheet = book.getSheetByName(SHEETS.LOGS);
+  let logsSheet = sheet_(book, SHEETS.LOGS);
   if (!logsSheet) {
     logsSheet = createSheetWithHeader_(
       book,
@@ -321,7 +392,7 @@ function ensureMasterSheets_(book, created) {
 }
 
 function readConfigSheet_(book) {
-  const sheet = book.getSheetByName(SHEETS.CONFIG);
+  const sheet = sheet_(book, SHEETS.CONFIG);
   const map = {};
   for (const [k, v] of DEFAULT_CONFIG_ROWS) map[k] = v;
   if (sheet) {
@@ -351,16 +422,26 @@ function readConfigSheet_(book) {
 }
 
 function setConfigValue_(book, key, value) {
-  const sheet = book.getSheetByName(SHEETS.CONFIG);
+  setConfigValues_(book, { [key]: value });
+}
+
+// 設定シートを1回だけ読み、複数キーをまとめて更新する。
+function setConfigValues_(book, values) {
+  const sheet = sheet_(book, SHEETS.CONFIG);
   if (!sheet) return;
   const rows = sheet.getDataRange().getValues();
-  for (let i = 1; i < rows.length; i++) {
-    if (String(rows[i][0] || '').trim() === key) {
-      sheet.getRange(i + 1, 2).setValue(value);
-      return;
+  const pending = new Map(Object.entries(values));
+  for (let i = 1; i < rows.length && pending.size; i++) {
+    const key = String(rows[i][0] || '').trim();
+    if (pending.has(key)) {
+      sheet.getRange(i + 1, 2).setValue(pending.get(key));
+      pending.delete(key);
     }
   }
-  sheet.appendRow([key, value, '']);
+  if (pending.size) {
+    const extra = [...pending].map(([k, v]) => [k, v, '']);
+    sheet.getRange(rows.length + 1, 1, extra.length, 3).setValues(extra);
+  }
 }
 
 function normalizeDateString_(val) {
@@ -396,7 +477,7 @@ function memberTenureFormula_(rowNum) {
 }
 
 function readMembersSheet_(book, revision) {
-  const sheet = book.getSheetByName(SHEETS.MEMBERS);
+  const sheet = sheet_(book, SHEETS.MEMBERS);
   const members = [];
   if (sheet) {
     const rows = sheet.getDataRange().getValues();
@@ -425,7 +506,7 @@ function readMembersSheet_(book, revision) {
 }
 
 function writeMembersSheet_(book, members) {
-  const sheet = book.getSheetByName(SHEETS.MEMBERS);
+  const sheet = sheet_(book, SHEETS.MEMBERS);
   const rows = [
     ['パート', '氏名', '役職', '権限', '入団日', '在籍'],
     ...members.map((m, i) => {
@@ -448,7 +529,7 @@ function writeMembersSheet_(book, members) {
 }
 
 function readPartsSheet_(book) {
-  const sheet = book.getSheetByName(SHEETS.PARTS);
+  const sheet = sheet_(book, SHEETS.PARTS);
   const parts = [];
   if (sheet) {
     const rows = sheet.getDataRange().getValues();
@@ -466,7 +547,7 @@ function readPartsSheet_(book) {
 }
 
 function writePartsSheet_(book, parts) {
-  let sheet = book.getSheetByName(SHEETS.PARTS);
+  let sheet = sheet_(book, SHEETS.PARTS);
   if (!sheet) {
     sheet = createSheetWithHeader_(
       book,
@@ -488,7 +569,7 @@ function writePartsSheet_(book, parts) {
 }
 
 function readListSheet_(book, sheetName) {
-  const sheet = book.getSheetByName(sheetName);
+  const sheet = sheet_(book, sheetName);
   const names = new Set();
   if (sheet) {
     const rows = sheet.getDataRange().getValues();
@@ -501,7 +582,7 @@ function readListSheet_(book, sheetName) {
 }
 
 function writeListSheet_(book, sheetName, header, items) {
-  let sheet = book.getSheetByName(sheetName);
+  let sheet = sheet_(book, sheetName);
   if (!sheet) {
     sheet = createSheetWithHeader_(book, sheetName, [header], [], false);
   }
@@ -516,15 +597,16 @@ function writeListSheet_(book, sheetName, header, items) {
 function appendUniqueMasterItem_(book, sheetName, header, list, value) {
   const name = String(value || '').trim();
   if (!name || list.includes(name)) return false;
-  let sheet = book.getSheetByName(sheetName);
+  let sheet = sheet_(book, sheetName);
   if (!sheet) sheet = createSheetWithHeader_(book, sheetName, [header], [], false);
   sheet.appendRow([name]);
   list.push(name);
   return true;
 }
 
-function loadMasterFromBook_(book) {
-  ensureMasterSheets_(book, false);
+// ensured: 直前に ensureBook_ でシートを確認済みなら true（二重確認を省く）。
+function loadMasterFromBook_(book, ensured) {
+  if (!ensured) ensureMasterSheets_(book, false);
   const config = readConfigSheet_(book);
   const directory = readMembersSheet_(book, config.directoryRevision);
   const sections = readListSheet_(book, SHEETS.SECTIONS);
@@ -534,11 +616,15 @@ function loadMasterFromBook_(book) {
   return { config, directory, sections, parts, activities, venues };
 }
 
+function validMaster_(parsed) {
+  return parsed && Array.isArray(parsed.activities) && Array.isArray(parsed.sections) ? parsed : null;
+}
+
 function cachedMaster_(id) {
   try {
-    const json = CacheService.getScriptCache().get('master:' + id);
-    const parsed = json ? JSON.parse(json) : null;
-    return parsed && Array.isArray(parsed.activities) && Array.isArray(parsed.sections) ? parsed : null;
+    const key = 'master:' + id;
+    const json = cacheGetLarge_(CacheService.getScriptCache(), [key])[key];
+    return json ? validMaster_(JSON.parse(json)) : null;
   } catch (err) {
     return null;
   }
@@ -546,10 +632,7 @@ function cachedMaster_(id) {
 
 function cacheMaster_(id, master) {
   try {
-    const json = JSON.stringify(master);
-    if (json.length < 31000 || (json.length < 95000 && Utilities.newBlob(json).getBytes().length < 95000)) {
-      CacheService.getScriptCache().put('master:' + id, json, CACHE_TTL);
-    }
+    cachePutLarge_(CacheService.getScriptCache(), 'master:' + id, JSON.stringify(master));
   } catch (err) {
     console.warn('マスターキャッシュを省略', err.message);
   }
@@ -563,7 +646,7 @@ function getMaster_(p, id, allowCreate) {
   if (!id && !allowCreate) return null;
   const book = id ? SpreadsheetApp.openById(id) : ensureBook_(p).book;
   const bookId = id || book.getId();
-  const master = loadMasterFromBook_(book);
+  const master = loadMasterFromBook_(book, !id);
   cacheMaster_(bookId, master);
   return master;
 }
@@ -571,7 +654,7 @@ function getMaster_(p, id, allowCreate) {
 function appendLog_(book, type, actorName, detail) {
   if (!book) return;
   try {
-    let sheet = book.getSheetByName(SHEETS.LOGS);
+    let sheet = sheet_(book, SHEETS.LOGS);
     if (!sheet) {
       sheet = createSheetWithHeader_(
         book,
@@ -684,7 +767,7 @@ function saveMember(token, change) {
   try {
     const p = PropertiesService.getScriptProperties();
     const { id, book } = ensureBook_(p);
-    const master = loadMasterFromBook_(book);
+    const master = loadMasterFromBook_(book, true);
     const { directory, config } = master;
     const actor = identify_(token, p, directory, null);
     if (!actor || !actor.admin) throw Error('管理者専用です');
@@ -769,7 +852,7 @@ function accessCode(token, name, action) {
     if (!master) {
       const ensured = ensureBook_(p);
       book = ensured.book;
-      master = loadMasterFromBook_(book);
+      master = loadMasterFromBook_(book, true);
       cacheMaster_(ensured.id, master);
     }
     const a = identify_(token, p, master.directory, null);
@@ -821,7 +904,7 @@ function completeSetup(token) {
   try {
     const p = PropertiesService.getScriptProperties();
     const { id, book } = ensureBook_(p);
-    const master = loadMasterFromBook_(book);
+    const master = loadMasterFromBook_(book, true);
     const actor = identify_(token, p, master.directory, null);
     if (!actor || !actor.admin) throw Error('管理者専用です');
     const setup = buildSetupStatus_(null, p, master.directory, master.config);
@@ -865,12 +948,10 @@ function saveHeaderConfig(token, payload) {
   try {
     const p = PropertiesService.getScriptProperties();
     const { id, book } = ensureBook_(p);
-    const master = loadMasterFromBook_(book);
+    const master = loadMasterFromBook_(book, true);
     const actor = identify_(token, p, master.directory, null);
     if (!actor || !actor.admin) throw Error('管理者専用です');
-    setConfigValue_(book, 'orgCode', orgCode);
-    setConfigValue_(book, 'orgName', orgName);
-    setConfigValue_(book, 'appTitle', appTitle);
+    setConfigValues_(book, { orgCode, orgName, appTitle });
     master.config.orgCode = orgCode;
     master.config.orgName = orgName;
     master.config.appTitle = appTitle;
@@ -906,7 +987,7 @@ function saveMasterList(token, kind, items) {
   try {
     const p = PropertiesService.getScriptProperties();
     const { id, book } = ensureBook_(p);
-    const master = loadMasterFromBook_(book);
+    const master = loadMasterFromBook_(book, true);
     const actor = identify_(token, p, master.directory, null);
     if (kind === 'sections') {
       if (!actor || !actor.admin) throw Error('管理者専用です');
@@ -955,7 +1036,7 @@ function savePartMaster(token, payload) {
   try {
     const p = PropertiesService.getScriptProperties();
     const { id, book } = ensureBook_(p);
-    const master = loadMasterFromBook_(book);
+    const master = loadMasterFromBook_(book, true);
     const actor = identify_(token, p, master.directory, null);
     if (!actor || !actor.admin) throw Error('管理者専用です');
     writePartsSheet_(book, cleanedParts);
@@ -984,11 +1065,11 @@ function reloadMaster(token) {
     const p = PropertiesService.getScriptProperties();
     const props = p.getProperties();
     const { id, book } = ensureBook_(p);
-    const master = loadMasterFromBook_(book);
+    const master = loadMasterFromBook_(book, true);
     const a = identify_(token, p, master.directory, null);
     if (!a || !a.schedule) throw Error('操作権限がありません');
     cacheMaster_(id, master);
-    const sheet = book.getSheetByName(SHEETS.SCHEDULE) || book.insertSheet(SHEETS.SCHEDULE);
+    const sheet = sheet_(book, SHEETS.SCHEDULE) || book.insertSheet(SHEETS.SCHEDULE);
     const values = sheet.getLastRow() > 0 ? sheet.getDataRange().getValues() : [];
     const x = {};
     const dayRows = {};
@@ -1115,7 +1196,8 @@ function attendAll_(q, actor, directory, sheet, x, dayRows) {
 
 function cachedDays_(id) {
   try {
-    const json = CacheService.getScriptCache().get('days:' + id);
+    const key = 'days:' + id;
+    const json = cacheGetLarge_(CacheService.getScriptCache(), [key])[key];
     return json ? JSON.parse(json) : null;
   } catch (err) {
     return null;
@@ -1124,13 +1206,48 @@ function cachedDays_(id) {
 
 function cacheDays_(id, days) {
   try {
-    const json = JSON.stringify(days);
-    if (json.length < 31000 || (json.length < 95000 && Utilities.newBlob(json).getBytes().length < 95000)) {
-      CacheService.getScriptCache().put('days:' + id, json, CACHE_TTL);
-    }
+    cachePutLarge_(CacheService.getScriptCache(), 'days:' + id, JSON.stringify(days));
   } catch (err) {
     console.warn('予定キャッシュを省略', err.message);
   }
+}
+
+// 予定シートを書き換えた（または書き換える）ときにロック内で呼ぶ。
+// 世代番号を進めて、ロックなしで読んだ古いデータがキャッシュに戻されるのを防ぐ。
+function dropDaysCache_(id) {
+  const cache = CacheService.getScriptCache();
+  cache.remove('days:' + id);
+  cache.put(DAYS_GEN_PREFIX + id, Utilities.getUuid(), CACHE_TTL);
+}
+
+// 予定キャッシュがないときの閲覧用。ロックを待たずに予定シートを読む。
+function readDaysUnlocked_(id) {
+  const cache = CacheService.getScriptCache();
+  const genKey = DAYS_GEN_PREFIX + id;
+  const gen = cache.get(genKey);
+  const sheet = sheet_(SpreadsheetApp.openById(id), SHEETS.SCHEDULE);
+  if (!sheet) return null;
+  const values = sheet.getLastRow() > 0 ? sheet.getDataRange().getValues() : [];
+  const x = {};
+  const dayRows = {};
+  values.forEach(([value], i) => {
+    if (!value) return;
+    const [day, list] = JSON.parse(value);
+    x[day] = list;
+    dayRows[day] = i + 1;
+  });
+  for (const d of Object.keys(x)) if (!x[d].length) delete x[d];
+  const days = { x, dayRows };
+  // 読み込み中に書き込みがあった場合はキャッシュしない（ロック中の書き込みとは競合させない）。
+  const lock = LockService.getScriptLock();
+  if (lock.tryLock(0)) {
+    try {
+      if (cache.get(genKey) === gen) cacheDays_(id, days);
+    } finally {
+      lock.releaseLock();
+    }
+  }
+  return days;
 }
 
 function initialView_(props, p, master, a, days) {
@@ -1175,11 +1292,8 @@ function sync(q) {
     let cachedDays = null;
     try {
       const keys = reading ? ['master:' + id, 'days:' + id] : ['master:' + id];
-      const hit = CacheService.getScriptCache().getAll(keys);
-      if (hit['master:' + id]) {
-        const m = JSON.parse(hit['master:' + id]);
-        if (m && Array.isArray(m.activities) && Array.isArray(m.sections)) cachedMaster = m;
-      }
+      const hit = cacheGetLarge_(CacheService.getScriptCache(), keys);
+      if (hit['master:' + id]) cachedMaster = validMaster_(JSON.parse(hit['master:' + id]));
       if (hit['days:' + id]) cachedDays = JSON.parse(hit['days:' + id]);
     } catch (e) {}
     if (cachedMaster) {
@@ -1189,6 +1303,10 @@ function sync(q) {
         return { login: true };
       }
       if (reading && cachedDays) return initialView_(props, p, cachedMaster, a, cachedDays);
+      if (reading) {
+        const days = readDaysUnlocked_(id);
+        if (days) return initialView_(props, p, cachedMaster, a, days);
+      }
     }
   }
 
@@ -1208,7 +1326,7 @@ function sync(q) {
       id = ensured.id;
       book = ensured.book;
       if (!master) {
-        master = loadMasterFromBook_(book);
+        master = loadMasterFromBook_(book, true);
         cacheMaster_(id, master);
       }
     } else if (!book) {
@@ -1231,12 +1349,12 @@ function sync(q) {
     if (q.date || q.targets) {
       if (answering && !q.targets) prevCached = cachedDays_(id);
       try {
-        CacheService.getScriptCache().remove('days:' + id);
+        dropDaysCache_(id);
       } catch (err) {
         console.warn('予定キャッシュの削除に失敗', err.message);
       }
     }
-    let sheet = book.getSheetByName(SHEETS.SCHEDULE);
+    let sheet = sheet_(book, SHEETS.SCHEDULE);
     if (!sheet) sheet = book.insertSheet(SHEETS.SCHEDULE);
 
     if (
