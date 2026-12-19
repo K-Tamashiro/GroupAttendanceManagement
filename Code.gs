@@ -9,8 +9,10 @@ const SHEETS = {
   MEMBERS: '団員マスター',
   SECTIONS: 'セクションマスター',
   PARTS: 'パートマスター',
+  ICONS: 'アイコンマスター',
   ACTIVITIES: '活動内容マスター',
   VENUES: '場所マスター',
+  FORMATIONS: 'フォーメーションマスター',
   SCHEDULE: '予定別出欠',
   LOGS: 'アクセスログ',
 };
@@ -23,6 +25,7 @@ const DEFAULT_CONFIG_ROWS = [
   ['leaderRole', 'パートリーダー', '各パート先頭表示および★マークを付与する役職名'],
   ['timePresets', '09:00〜12:00,13:00〜17:00', '予定登録の時間プリセット（カンマ区切り）'],
   ['directoryRevision', '0', '団員マスターのリビジョン番号（自動管理）'],
+  ['iconsRevision', '0', 'アイコンマスターのリビジョン番号（自動管理）'],
   ['setupCompleted', 'false', '初回セットアップ完了フラグ（true / false）'],
 ];
 
@@ -36,18 +39,28 @@ const DEFAULT_SECTION_ROWS = [
   ['打'],
 ];
 
+// [セクション, パート, アイコンキー, 表示順]。アイコンは icons.html に同梱した SVG。
 const DEFAULT_PART_ROWS = [
-  ['木管', 'Ob', 1],
-  ['木管', 'Cl', 2],
-  ['木管', 'Fl', 3],
-  ['木管', 'Sx', 4],
-  ['金管', 'Tu', 5],
-  ['金管', 'Eu', 6],
-  ['金管', 'Hr', 7],
-  ['金管', 'Tb', 8],
-  ['金管', 'Tp', 9],
-  ['打', 'Pe', 10],
+  ['木管', 'Ob', 'ob', 1],
+  ['木管', 'Cl', 'cl', 2],
+  ['木管', 'Fl', 'fl', 3],
+  ['木管', 'Sax', 'sax', 4],
+  ['金管', 'Tub', 'tub', 5],
+  ['金管', 'Eup', 'eup', 6],
+  ['金管', 'Hr', 'hr', 7],
+  ['金管', 'Tb', 'tb', 8],
+  ['金管', 'Tp', 'tp', 9],
+  ['打', 'Per', 'per', 10],
 ];
+// 旧版の略称（Sx/Tu/Eu/Pe など）でも同梱アイコンを割り当てる。パート名自体は変更しない。
+const LEGACY_ICON_ALIASES = { sx: 'sax', tu: 'tub', eu: 'eup', euph: 'eup', pe: 'per', perc: 'per' };
+function bundledIconKeyFor_(part, bundled) {
+  const lower = String(part || '').trim().toLowerCase();
+  const key = LEGACY_ICON_ALIASES[lower] || lower;
+  return bundled[key] ? key : '';
+}
+const PARTS_HEADER = ['セクション', 'パート', 'アイコンキー', '表示順'];
+const ICONS_CACHE_PREFIX = 'icons:';
 
 const DEFAULT_ACTIVITY_ROWS = [
   ['練習'],
@@ -181,7 +194,7 @@ function mergeUniqueLists_(baseList, extraList) {
 }
 
 function defaultPartsList_() {
-  return DEFAULT_PART_ROWS.map(([section, part, order]) => ({ section, part, order }));
+  return DEFAULT_PART_ROWS.map(([section, part, iconKey, order]) => ({ section, part, iconKey, order }));
 }
 
 function doGet() {
@@ -226,6 +239,90 @@ function doGet() {
   return page;
 }
 
+function readBundledIcons_() {
+  try {
+    const raw = HtmlService.createHtmlOutputFromFile('icons').getContent();
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function readIconsSheet_(book) {
+  const sheet = sheet_(book, SHEETS.ICONS);
+  if (!sheet) return null;
+  const icons = {};
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    const key = String(rows[i][0] || '').trim().toLowerCase();
+    const dataUrl = String(rows[i][1] || '').trim();
+    if (key && dataUrl) icons[key] = dataUrl;
+  }
+  return icons;
+}
+
+function writeIconsSheet_(book, iconsMap) {
+  let sheet = sheet_(book, SHEETS.ICONS);
+  if (!sheet) {
+    sheet = createSheetWithHeader_(book, SHEETS.ICONS, ['アイコンキー', 'データ'], [], false);
+  }
+  const entries = Object.entries(iconsMap || {})
+    .filter(([k, v]) => k && v)
+    .sort(([a], [b]) => a.localeCompare(b));
+  const rows = [['アイコンキー', 'データ'], ...entries];
+  const prevLast = sheet.getLastRow();
+  sheet.getRange(1, 1, rows.length, 2).setValues(rows);
+  if (prevLast > rows.length) {
+    sheet.getRange(rows.length + 1, 1, prevLast - rows.length, 2).clearContent();
+  }
+}
+
+function cachedIcons_(id) {
+  try {
+    const key = ICONS_CACHE_PREFIX + id;
+    const json = cacheGetLarge_(CacheService.getScriptCache(), [key])[key];
+    return json ? JSON.parse(json) : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function cacheIcons_(id, icons) {
+  try {
+    cachePutLarge_(CacheService.getScriptCache(), ICONS_CACHE_PREFIX + id, JSON.stringify(icons));
+  } catch (err) {
+    console.warn('アイコンキャッシュを省略', err.message);
+  }
+}
+
+// ログイン前のデモでも使うため認証不要（アイコン画像のみ返す）。
+function getDisplayIcons() {
+  const p = PropertiesService.getScriptProperties();
+  const id = p.getProperty('book');
+  if (id) {
+    const cached = cachedIcons_(id);
+    if (cached) return cached;
+    try {
+      const book = SpreadsheetApp.openById(id);
+      const fromSheet = readIconsSheet_(book);
+      if (fromSheet !== null) {
+        cacheIcons_(id, fromSheet);
+        return fromSheet;
+      }
+      const bundled = readBundledIcons_();
+      const entries = Object.entries(bundled).sort(([a], [b]) => a.localeCompare(b));
+      createSheetWithHeader_(book, SHEETS.ICONS, ['アイコンキー', 'データ'], entries, false);
+      SpreadsheetApp.flush();
+      cacheIcons_(id, bundled);
+      return bundled;
+    } catch (err) {
+      console.warn('アイコンシートの読み込みに失敗したため同梱アイコンを使用します', err.message);
+    }
+  }
+  return readBundledIcons_();
+}
+
 function setupMasterBook() {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -246,7 +343,7 @@ function clearCache() {
   const id = p.getProperty('book');
   const cache = CacheService.getScriptCache();
   const keys = [];
-  if (id) keys.push('days:' + id, 'master:' + id, DAYS_GEN_PREFIX + id);
+  if (id) keys.push('days:' + id, 'master:' + id, ICONS_CACHE_PREFIX + id, DAYS_GEN_PREFIX + id);
   if (keys.length) cache.removeAll(keys);
   console.log('キャッシュをクリアしました');
 }
@@ -320,13 +417,20 @@ function ensureMasterSheets_(book, created) {
 
   let partsSheet = sheet_(book, SHEETS.PARTS);
   if (!partsSheet) {
-    partsSheet = createSheetWithHeader_(
-      book,
-      SHEETS.PARTS,
-      ['セクション', 'パート', '表示順'],
-      DEFAULT_PART_ROWS,
-      false,
-    );
+    partsSheet = createSheetWithHeader_(book, SHEETS.PARTS, PARTS_HEADER, DEFAULT_PART_ROWS, false);
+    changed = true;
+  } else if (String(partsSheet.getRange(1, 3).getValue()).trim() === '表示順') {
+    // 旧形式（セクション・パート・表示順）にアイコンキー列を追加する。同梱アイコンがあるパートは自動で設定。
+    const bundled = readBundledIcons_();
+    const legacy = partsSheet
+      .getDataRange()
+      .getValues()
+      .slice(1)
+      .map((r, i) => ({ section: String(r[0] || '').trim() || '他', part: String(r[1] || '').trim(), order: Number(r[2]) || i + 1 }))
+      .filter((r) => r.part)
+      .sort((a, b) => a.order - b.order)
+      .map((r) => ({ ...r, iconKey: bundledIconKeyFor_(r.part, bundled) }));
+    writePartsSheet_(book, legacy);
     changed = true;
   }
 
@@ -370,6 +474,23 @@ function ensureMasterSheets_(book, created) {
     changed = true;
   }
 
+  if (!sheet_(book, SHEETS.ICONS)) {
+    const iconRows = Object.entries(readBundledIcons_()).sort(([a], [b]) => a.localeCompare(b));
+    createSheetWithHeader_(book, SHEETS.ICONS, ['アイコンキー', 'データ'], iconRows, false);
+    changed = true;
+  }
+
+  if (!sheet_(book, SHEETS.FORMATIONS)) {
+    createSheetWithHeader_(
+      book,
+      SHEETS.FORMATIONS,
+      ['フォーメーション名', 'メモ', '配置データ', '更新日時'],
+      [],
+      false,
+    );
+    changed = true;
+  }
+
   let scheduleSheet = sheet_(book, SHEETS.SCHEDULE);
   if (!scheduleSheet) {
     scheduleSheet = book.insertSheet(SHEETS.SCHEDULE);
@@ -407,6 +528,7 @@ function readConfigSheet_(book) {
   const roles = splitCsvList_(map.roles);
   const timePresets = splitCsvList_(map.timePresets);
   const revision = Math.max(0, parseInt(map.directoryRevision, 10) || 0);
+  const iconsRevision = Math.max(0, parseInt(map.iconsRevision, 10) || 0);
   const setupCompleted = String(map.setupCompleted || '').toLowerCase() === 'true';
   return {
     orgCode: map.orgCode !== undefined ? map.orgCode : DEFAULT_PUBLIC_CONFIG.orgCode,
@@ -417,6 +539,7 @@ function readConfigSheet_(book) {
     leaderRole: map.leaderRole || '',
     timePresets,
     directoryRevision: revision,
+    iconsRevision,
     setupCompleted,
   };
 }
@@ -537,9 +660,10 @@ function readPartsSheet_(book) {
       const section = String(rows[i][0] || '').trim();
       const part = String(rows[i][1] || '').trim();
       if (!part) continue;
-      const rawOrder = Number(rows[i][2]);
-      const order = Number.isFinite(rawOrder) && rows[i][2] !== '' ? rawOrder : i;
-      parts.push({ section: section || '他', part, order });
+      const iconKey = String(rows[i][2] || '').trim().toLowerCase();
+      const rawOrder = Number(rows[i][3]);
+      const order = Number.isFinite(rawOrder) && rows[i][3] !== '' ? rawOrder : i;
+      parts.push({ section: section || '他', part, iconKey, order });
     }
   }
   parts.sort((a, b) => a.order - b.order);
@@ -549,22 +673,13 @@ function readPartsSheet_(book) {
 function writePartsSheet_(book, parts) {
   let sheet = sheet_(book, SHEETS.PARTS);
   if (!sheet) {
-    sheet = createSheetWithHeader_(
-      book,
-      SHEETS.PARTS,
-      ['セクション', 'パート', '表示順'],
-      [],
-      false,
-    );
+    sheet = createSheetWithHeader_(book, SHEETS.PARTS, PARTS_HEADER, [], false);
   }
-  const rows = [
-    ['セクション', 'パート', '表示順'],
-    ...parts.map((p, i) => [p.section || '他', p.part, i + 1]),
-  ];
+  const rows = [PARTS_HEADER, ...parts.map((p, i) => [p.section || '他', p.part, p.iconKey || '', i + 1])];
   const prevLast = sheet.getLastRow();
-  sheet.getRange(1, 1, rows.length, 3).setValues(rows);
+  sheet.getRange(1, 1, rows.length, 4).setValues(rows);
   if (prevLast > rows.length) {
-    sheet.getRange(rows.length + 1, 1, prevLast - rows.length, 3).clearContent();
+    sheet.getRange(rows.length + 1, 1, prevLast - rows.length, 4).clearContent();
   }
 }
 
@@ -605,6 +720,202 @@ function appendUniqueMasterItem_(book, sheetName, header, list, value) {
 }
 
 // ensured: 直前に ensureBook_ でシートを確認済みなら true（二重確認を省く）。
+function applyPartRenames_(book, id, config, directory, renameMap) {
+  let membersChanged = false;
+  const updatedDays = {};
+  if (!renameMap || !renameMap.size) return { membersChanged, updatedDays };
+  for (const m of directory.members) {
+    const next = renameMap.get(String(m.part || '').trim().toLowerCase());
+    if (next && m.part !== next) {
+      m.part = next;
+      membersChanged = true;
+    }
+  }
+  if (membersChanged) {
+    directory.revision++;
+    config.directoryRevision = directory.revision;
+    writeMembersSheet_(book, directory.members);
+    setConfigValue_(book, 'directoryRevision', String(directory.revision));
+  }
+  const sheet = sheet_(book, SHEETS.SCHEDULE);
+  if (sheet && sheet.getLastRow() > 0) {
+    const values = sheet.getDataRange().getValues();
+    const changedRows = [];
+    for (let i = 0; i < values.length; i++) {
+      const raw = values[i][0];
+      if (!raw) continue;
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (e) {
+        continue;
+      }
+      const [day, list] = parsed;
+      if (!Array.isArray(list)) continue;
+      let dayChanged = false;
+      for (const ev of list) {
+        if (!Array.isArray(ev.guests)) continue;
+        for (const g of ev.guests) {
+          const next = renameMap.get(String(g.part || '').trim().toLowerCase());
+          if (next && g.part !== next) {
+            g.part = next;
+            dayChanged = true;
+          }
+        }
+      }
+      if (dayChanged) {
+        changedRows.push([i + 1, JSON.stringify([day, list])]);
+        updatedDays[day] = list;
+      }
+    }
+    for (const [rowNum, json] of changedRows) {
+      sheet.getRange(rowNum, 1).setValue(json);
+    }
+    if (changedRows.length && id) {
+      try {
+        dropDaysCache_(id);
+      } catch (e) {}
+    }
+  }
+  return { membersChanged, updatedDays };
+}
+
+function validateFormationItems_(items) {
+  if (!Array.isArray(items) || items.length > 150)
+    throw Error('配置アイテムは150件以内で指定してください');
+  return items.map((raw, idx) => {
+    if (!raw || typeof raw !== 'object') throw Error('配置データの形式を確認してください');
+    const kind = raw.kind === 'prop' ? 'prop' : 'icon';
+    const key = String(raw.key || '').trim().toLowerCase();
+    if (!/^[a-z0-9_-]{1,32}$/.test(key)) throw Error('配置アイコンキーを確認してください');
+    const isNoteBox = kind === 'prop' && key === 'note_box';
+    const label = isNoteBox
+      ? String(raw.label || '')
+          .replace(/\r\n?/g, '\n')
+          .replace(/[\x00-\x09\x0b-\x1f\x7f]/g, '')
+          .trim()
+          .slice(0, 600)
+      : String(raw.label || '')
+          .replace(/[\r\n]+/g, ' ')
+          .trim()
+          .slice(0, 32);
+    const x = Math.min(98, Math.max(2, Math.round((Number(raw.x) || 50) * 10) / 10));
+    const y = Math.min(98, Math.max(2, Math.round((Number(raw.y) || 50) * 10) / 10));
+    const scale = Math.min(2.4, Math.max(0.5, Math.round((Number(raw.scale) || 1) * 100) / 100));
+    const rot = ((Math.round(Number(raw.rot) || 0) % 360) + 360) % 360;
+    const item = {
+      id: String(raw.id || 'f' + (idx + 1)).slice(0, 24),
+      kind,
+      key,
+      label,
+      x,
+      y,
+      scale,
+      rot,
+    };
+    if (raw.w !== undefined && raw.w !== null && raw.w !== '') {
+      item.w = Math.min(98, Math.max(6, Math.round(Number(raw.w) * 10) / 10));
+    }
+    if (raw.h !== undefined && raw.h !== null && raw.h !== '') {
+      item.h = Math.min(90, Math.max(4, Math.round(Number(raw.h) * 10) / 10));
+    }
+    if (raw.member !== undefined && raw.member !== null && String(raw.member).trim()) {
+      item.member = String(raw.member).trim().slice(0, 48);
+    }
+    return item;
+  });
+}
+
+function readFormationsSheet_(book) {
+  const sheet = sheet_(book, SHEETS.FORMATIONS);
+  const list = [];
+  if (!sheet || sheet.getLastRow() < 2) return list;
+  const rows = sheet.getDataRange().getValues();
+  for (let i = 1; i < rows.length; i++) {
+    const name = String(rows[i][0] || '').trim();
+    if (!name) continue;
+    const memo = String(rows[i][1] || '').trim();
+    let items = [];
+    try {
+      const parsed = JSON.parse(String(rows[i][2] || '[]'));
+      if (Array.isArray(parsed)) items = parsed;
+    } catch (e) {}
+    const updatedAt = rows[i][3] instanceof Date
+      ? Utilities.formatDate(rows[i][3], 'Asia/Tokyo', 'yyyy-MM-dd HH:mm')
+      : String(rows[i][3] || '').trim();
+    list.push({ name, memo, items, updatedAt });
+  }
+  return list;
+}
+
+function writeFormationsSheet_(book, formations) {
+  let sheet = sheet_(book, SHEETS.FORMATIONS);
+  if (!sheet) {
+    sheet = createSheetWithHeader_(
+      book,
+      SHEETS.FORMATIONS,
+      ['フォーメーション名', 'メモ', '配置データ', '更新日時'],
+      [],
+      false,
+    );
+  }
+  const rows = [
+    ['フォーメーション名', 'メモ', '配置データ', '更新日時'],
+    ...(formations || []).map((f) => [
+      f.name,
+      f.memo || '',
+      JSON.stringify(f.items || []),
+      f.updatedAt || '',
+    ]),
+  ];
+  const prevLast = sheet.getLastRow();
+  sheet.getRange(1, 1, rows.length, 4).setValues(rows);
+  if (prevLast > rows.length) {
+    sheet.getRange(rows.length + 1, 1, prevLast - rows.length, 4).clearContent();
+  }
+}
+
+function applyFormationRename_(book, id, oldName, newName) {
+  const updatedDays = {};
+  if (!oldName || !newName || oldName === newName) return updatedDays;
+  const sheet = sheet_(book, SHEETS.SCHEDULE);
+  if (!sheet || sheet.getLastRow() < 1) return updatedDays;
+  const values = sheet.getDataRange().getValues();
+  const changedRows = [];
+  for (let i = 0; i < values.length; i++) {
+    const raw = values[i][0];
+    if (!raw) continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (e) {
+      continue;
+    }
+    const [day, list] = parsed;
+    if (!Array.isArray(list)) continue;
+    let dayChanged = false;
+    for (const ev of list) {
+      if (ev.formation === oldName) {
+        ev.formation = newName;
+        dayChanged = true;
+      }
+    }
+    if (dayChanged) {
+      changedRows.push([i + 1, JSON.stringify([day, list])]);
+      updatedDays[day] = list;
+    }
+  }
+  for (const [rowNum, json] of changedRows) {
+    sheet.getRange(rowNum, 1).setValue(json);
+  }
+  if (changedRows.length && id) {
+    try {
+      dropDaysCache_(id);
+    } catch (e) {}
+  }
+  return updatedDays;
+}
+
 function loadMasterFromBook_(book, ensured) {
   if (!ensured) ensureMasterSheets_(book, false);
   const config = readConfigSheet_(book);
@@ -613,11 +924,19 @@ function loadMasterFromBook_(book, ensured) {
   const parts = readPartsSheet_(book);
   const activities = readListSheet_(book, SHEETS.ACTIVITIES);
   const venues = readListSheet_(book, SHEETS.VENUES);
-  return { config, directory, sections, parts, activities, venues };
+  const formations = readFormationsSheet_(book);
+  return { config, directory, sections, parts, activities, venues, formations };
 }
 
 function validMaster_(parsed) {
-  return parsed && Array.isArray(parsed.activities) && Array.isArray(parsed.sections) ? parsed : null;
+  return parsed &&
+    Array.isArray(parsed.activities) &&
+    Array.isArray(parsed.sections) &&
+    Array.isArray(parsed.formations) &&
+    parsed.config &&
+    'iconsRevision' in parsed.config
+    ? parsed
+    : null;
 }
 
 function cachedMaster_(id) {
@@ -1010,49 +1329,260 @@ function saveMasterList(token, kind, items) {
 }
 
 function savePartMaster(token, payload) {
-  if (!payload || !Array.isArray(payload.parts) || payload.parts.length > 100) {
+  if (!payload || !Array.isArray(payload.parts) || payload.parts.length > 100)
     throw Error('パート一覧を確認してください');
-  }
   const cleanedParts = [];
   const seenParts = new Set();
   for (const raw of payload.parts) {
     if (!raw || typeof raw !== 'object') throw Error('パートの入力内容を確認してください');
     const part = String(raw.part || '').trim();
     if (!part) continue;
-    if (part.length > 16 || /[\x00-\x1f]/.test(part)) {
+    if (part.length > 16 || /[\x00-\x1f]/.test(part))
       throw Error('パート名を確認してください（16文字以内）');
-    }
     const section = String(raw.section || '').trim() || '他';
-    if (section.length > 16 || /[\x00-\x1f]/.test(section)) {
+    if (section.length > 16 || /[\x00-\x1f]/.test(section))
       throw Error('セクション名を確認してください（16文字以内）');
-    }
+    const iconKey = String(raw.iconKey || '').trim().toLowerCase();
+    if (iconKey && !/^[a-z0-9_-]{1,32}$/.test(iconKey))
+      throw Error('アイコンキーは半角英数字・ハイフン・アンダースコア（32文字以内）で指定してください');
     const partKey = part.toLowerCase();
     if (seenParts.has(partKey)) continue;
     seenParts.add(partKey);
-    cleanedParts.push({ section, part, order: cleanedParts.length + 1 });
+    cleanedParts.push({ section, part, iconKey, order: cleanedParts.length + 1 });
+  }
+  const iconChanges = payload.iconChanges && typeof payload.iconChanges === 'object' ? payload.iconChanges : {};
+  const upsertEntries = iconChanges.upsert && typeof iconChanges.upsert === 'object' ? Object.entries(iconChanges.upsert) : [];
+  const removeKeys = Array.isArray(iconChanges.remove) ? iconChanges.remove : [];
+  if (upsertEntries.length > 100 || removeKeys.length > 100)
+    throw Error('アイコンの変更件数が多すぎます');
+  const validatedUpserts = [];
+  for (const [rawKey, rawData] of upsertEntries) {
+    const key = String(rawKey || '').trim().toLowerCase();
+    if (!/^[a-z0-9_-]{1,32}$/.test(key))
+      throw Error('アイコンキーを確認してください: ' + rawKey);
+    const dataUrl = String(rawData || '').trim();
+    if (
+      !/^data:image\/(webp|png|jpeg|gif);base64,[A-Za-z0-9+/=]+$/.test(dataUrl) ||
+      dataUrl.length > 45000
+    )
+      throw Error('アイコン画像の形式またはサイズを確認してください: ' + key);
+    validatedUpserts.push([key, dataUrl]);
+  }
+  const validatedRemovals = [];
+  for (const rawKey of removeKeys) {
+    const key = String(rawKey || '').trim().toLowerCase();
+    if (!key) continue;
+    if (!/^[a-z0-9_-]{1,32}$/.test(key)) throw Error('削除対象のアイコンキーを確認してください');
+    validatedRemovals.push(key);
+  }
+  const renameMap = new Map();
+  if (Array.isArray(payload.renames)) {
+    for (const pair of payload.renames) {
+      if (!pair || typeof pair !== 'object') continue;
+      const from = String(pair.from || '').trim();
+      const to = String(pair.to || '').trim();
+      if (!from || !to || from.toLowerCase() === to.toLowerCase()) continue;
+      if (to.length > 16 || /[\x00-\x1f]/.test(to)) continue;
+      renameMap.set(from.toLowerCase(), to);
+    }
   }
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const p = PropertiesService.getScriptProperties();
     const { id, book } = ensureBook_(p);
-    const master = loadMasterFromBook_(book, true);
+    const master = loadMasterFromBook_(book, p, true);
     const actor = identify_(token, p, master.directory, null);
     if (!actor || !actor.admin) throw Error('管理者専用です');
+    let icons = readIconsSheet_(book);
+    if (icons === null) icons = readBundledIcons_();
+    let iconsChanged = false;
+    for (const key of validatedRemovals) {
+      if (Object.prototype.hasOwnProperty.call(icons, key)) {
+        delete icons[key];
+        iconsChanged = true;
+      }
+    }
+    for (const [key, dataUrl] of validatedUpserts) {
+      icons[key] = dataUrl;
+      iconsChanged = true;
+    }
+    for (const item of cleanedParts) {
+      if (item.iconKey && !Object.prototype.hasOwnProperty.call(icons, item.iconKey)) {
+        item.iconKey = '';
+      }
+    }
     writePartsSheet_(book, cleanedParts);
     master.parts = cleanedParts;
+    const { membersChanged, updatedDays } = applyPartRenames_(
+      book,
+      id,
+      master.config,
+      master.directory,
+      renameMap,
+    );
     for (const item of cleanedParts) {
       if (item.section && item.section !== '他') {
         appendUniqueMasterItem_(book, SHEETS.SECTIONS, 'セクション名', master.sections, item.section);
       }
     }
-    appendLog_(book, 'パートマスター更新', actor.name, cleanedParts.length + '件');
+    if (iconsChanged) {
+      writeIconsSheet_(book, icons);
+      master.config.iconsRevision = (master.config.iconsRevision || 0) + 1;
+      setConfigValue_(book, 'iconsRevision', String(master.config.iconsRevision));
+      cacheIcons_(id, icons);
+    }
+    appendLog_(
+      book,
+      'パートマスター更新',
+      actor.name,
+      cleanedParts.length +
+        '件' +
+        (iconsChanged ? '（アイコン更新あり）' : '') +
+        (membersChanged ? '（団員パート連動更新）' : ''),
+    );
     SpreadsheetApp.flush();
     cacheMaster_(id, master);
     return {
       parts: cleanedParts,
       sections: master.sections,
+      icons,
+      iconsRevision: master.config.iconsRevision || 0,
+      directory: membersChanged ? memberView_(master.directory, true, null, p, master.config) : null,
+      updatedDays,
     };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveFormation(token, payload) {
+  if (!payload || typeof payload !== 'object') throw Error('フォーメーション情報を確認してください');
+  const name = String(payload.name || '').trim();
+  const prevName = String(payload.prevName || '').trim();
+  const memo = String(payload.memo || '').trim();
+  if (!name || name.length > 40 || /[\x00-\x1f]/.test(name))
+    throw Error('フォーメーション名は1〜40文字で入力してください');
+  if (memo.length > 200) throw Error('メモは200文字以内で入力してください');
+  const items = validateFormationItems_(payload.items || []);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const { id, book } = ensureBook_(p);
+    const master = loadMasterFromBook_(book, p, true);
+    const actor = identify_(token, p, master.directory, null);
+    if (!actor || !actor.schedule) throw Error('予定の変更権限がありません');
+    const list = Array.isArray(master.formations) ? master.formations.slice() : [];
+    const conflict = list.find((f) => f.name === name && f.name !== prevName);
+    if (conflict) throw Error('同じ名前のフォーメーションがすでに登録されています');
+    const updatedAt = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm');
+    const record = { name, memo, items, updatedAt };
+    const idx = prevName ? list.findIndex((f) => f.name === prevName) : list.findIndex((f) => f.name === name);
+    if (idx >= 0) list[idx] = record;
+    else list.push(record);
+    writeFormationsSheet_(book, list);
+    master.formations = list;
+    const updatedDays = prevName && prevName !== name ? applyFormationRename_(book, id, prevName, name) : {};
+    appendLog_(book, 'フォーメーション保存', actor.name, name + '（配置' + items.length + '件）');
+    SpreadsheetApp.flush();
+    cacheMaster_(id, master);
+    return { formations: list, savedName: name, updatedDays };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteFormation(token, name) {
+  const target = String(name || '').trim();
+  if (!target) throw Error('削除するフォーメーションを指定してください');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const { id, book } = ensureBook_(p);
+    const master = loadMasterFromBook_(book, p, true);
+    const actor = identify_(token, p, master.directory, null);
+    if (!actor || !actor.schedule) throw Error('予定の変更権限がありません');
+    const list = (master.formations || []).filter((f) => f.name !== target);
+    writeFormationsSheet_(book, list);
+    master.formations = list;
+    appendLog_(book, 'フォーメーション削除', actor.name, target);
+    SpreadsheetApp.flush();
+    cacheMaster_(id, master);
+    return { formations: list };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function saveEventFormation(token, payload) {
+  if (!payload || typeof payload !== 'object') throw Error('当日配置の情報を確認してください');
+  const date = String(payload.date || '').trim();
+  const idx = Number(payload.idx);
+  const signature = String(payload.signature || '');
+  const reset = !!payload.reset;
+  const formation = String(payload.formation || '').trim();
+  const memo = String(payload.memo || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isInteger(idx) || idx < 0)
+    throw Error('対象の予定を確認してください');
+  if (formation.length > 40 || /[\x00-\x1f]/.test(formation))
+    throw Error('フォーメーション名を確認してください');
+  if (memo.length > 200) throw Error('メモは200文字以内で入力してください');
+  const items = reset ? [] : validateFormationItems_(payload.items || []);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const p = PropertiesService.getScriptProperties();
+    const { id, book } = ensureBook_(p);
+    const master = loadMasterFromBook_(book, p, true);
+    const actor = identify_(token, p, master.directory, null);
+    if (!actor || !actor.schedule) throw Error('予定の変更権限がありません');
+    const sheet = sheet_(book, SHEETS.SCHEDULE);
+    if (!sheet || sheet.getLastRow() < 1) throw Error('予定が見つかりません');
+    const values = sheet.getDataRange().getValues();
+    let rowNum = -1;
+    let list = null;
+    for (let i = 0; i < values.length; i++) {
+      const raw = values[i][0];
+      if (!raw) continue;
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (e) {
+        continue;
+      }
+      if (parsed[0] === date) {
+        rowNum = i + 1;
+        list = parsed[1];
+        break;
+      }
+    }
+    const e = Array.isArray(list) ? list[idx] : null;
+    if (rowNum < 0 || !e || (signature && JSON.stringify([e.title, e.time, e.place]) !== signature))
+      throw Error('予定が変更されました。再読み込みしてください');
+    if (formation) e.formation = formation;
+    if (reset) {
+      delete e.formationLayout;
+    } else {
+      e.formationLayout = {
+        memo,
+        items,
+        updatedAt: Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm'),
+      };
+    }
+    sheet.getRange(rowNum, 1).setValue(JSON.stringify([date, list]));
+    try {
+      dropDaysCache_(id);
+    } catch (err) {}
+    appendLog_(
+      book,
+      reset ? '当日配置リセット' : '当日配置保存',
+      actor.name,
+      date + ' ' + e.title + (reset ? '' : '（配置' + items.length + '件）'),
+    );
+    SpreadsheetApp.flush();
+    return { date, idx, list };
   } finally {
     lock.releaseLock();
   }
@@ -1069,6 +1599,8 @@ function reloadMaster(token) {
     const a = identify_(token, p, master.directory, null);
     if (!a || !a.schedule) throw Error('操作権限がありません');
     cacheMaster_(id, master);
+    const icons = readIconsSheet_(book);
+    if (icons !== null) cacheIcons_(id, icons);
     const sheet = sheet_(book, SHEETS.SCHEDULE) || book.insertSheet(SHEETS.SCHEDULE);
     const values = sheet.getLastRow() > 0 ? sheet.getDataRange().getValues() : [];
     const x = {};
@@ -1251,7 +1783,7 @@ function readDaysUnlocked_(id) {
 }
 
 function initialView_(props, p, master, a, days) {
-  const { config, directory, sections, parts, activities, venues } = master;
+  const { config, directory, sections, parts, activities, venues, formations } = master;
   const calendar = JSON.parse((props && props.jpHolidayCache) || 'null');
   const setup = buildSetupStatus_(props, p, directory, config);
   const preferred = a.isSystemAdmin ? '' : a.name;
@@ -1264,6 +1796,7 @@ function initialView_(props, p, master, a, days) {
     parts,
     activities,
     venues,
+    formations: formations || [],
     setup,
     ...memberView_(directory, a.admin, props, p, config),
     preferred: isPlayableMember_(directory, preferred) ? preferred : '',
@@ -1440,14 +1973,25 @@ function sync(q) {
         throw Error('この予定は登録済みです');
       }
       const guests = validateGuests_(q.guests === undefined ? (q.edit && e.guests) || [] : q.guests);
+      const formation = String(
+        q.formation === undefined ? (q.edit && e.formation) || '' : q.formation || '',
+      ).trim();
+      if (formation.length > 40 || /[\x00-\x1f]/.test(formation)) {
+        throw Error('フォーメーション名を確認してください');
+      }
       const item = {
         title: q.title,
         time: q.time,
         place: q.place,
+        formation,
         rows: q.edit ? e.rows : [],
         guests,
         guestRevision: (q.edit ? e.guestRevision || 0 : 0) + 1,
       };
+      // フォーメーションを変えない限り、当日配置はそのまま残す。
+      if (q.edit && e.formationLayout && (e.formation || '') === formation) {
+        item.formationLayout = e.formationLayout;
+      }
       if (q.edit) {
         list[q.idx] = item;
         logType = '予定変更';
