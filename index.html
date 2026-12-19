@@ -2113,72 +2113,104 @@
       --base-w: 7.4cqw;
       --base-h: 7.4cqw;
     }
+    /* 辺全体が掴める透明な帯。見た目の青いつまみは ::after で描く */
     .fmResizeHandle {
+      position: absolute;
+      z-index: 5;
+      touch-action: none;
+    }
+    .fmResizeHandle::after {
+      content: '';
       position: absolute;
       border-radius: 999px;
       background: #1d6fc2;
       border: 1.5px solid white;
       box-shadow: 0 1px 3px #00000040;
-      z-index: 5;
-      touch-action: none;
+      pointer-events: none;
     }
     .fmResizeHandle.top,
     .fmResizeHandle.bottom {
-      left: 50%;
-      transform: translateX(-50%);
-      width: 44px;
-      max-width: 65%;
-      height: 10px;
+      left: 6px;
+      right: 6px;
+      height: 14px;
       cursor: ns-resize;
     }
     .fmResizeHandle.top {
-      top: -6px;
+      top: -7px;
     }
     .fmResizeHandle.bottom {
-      bottom: -6px;
+      bottom: -7px;
+    }
+    .fmResizeHandle.top::after,
+    .fmResizeHandle.bottom::after {
+      left: 50%;
+      top: 2px;
+      width: 44px;
+      max-width: 65%;
+      height: 10px;
+      box-sizing: border-box;
+      transform: translateX(-50%);
     }
     .fmResizeHandle.left,
     .fmResizeHandle.right {
-      top: 50%;
-      transform: translateY(-50%);
-      width: 10px;
-      height: 36px;
-      max-height: 75%;
+      top: 6px;
+      bottom: 6px;
+      width: 14px;
       cursor: ew-resize;
     }
     .fmResizeHandle.left {
-      left: -6px;
+      left: -7px;
     }
     .fmResizeHandle.right {
-      right: -6px;
+      right: -7px;
+    }
+    .fmResizeHandle.left::after,
+    .fmResizeHandle.right::after {
+      top: 50%;
+      left: 2px;
+      width: 10px;
+      height: 36px;
+      max-height: 75%;
+      box-sizing: border-box;
+      transform: translateY(-50%);
     }
     .fmResizeHandle.nw,
     .fmResizeHandle.ne,
     .fmResizeHandle.sw,
     .fmResizeHandle.se {
-      width: 12px;
-      height: 12px;
+      width: 16px;
+      height: 16px;
       z-index: 6;
     }
+    .fmResizeHandle.nw::after,
+    .fmResizeHandle.ne::after,
+    .fmResizeHandle.sw::after,
+    .fmResizeHandle.se::after {
+      inset: 2px;
+    }
     .fmResizeHandle.nw {
-      top: -6px;
-      left: -6px;
+      top: -8px;
+      left: -8px;
       cursor: nwse-resize;
     }
     .fmResizeHandle.ne {
-      top: -6px;
-      right: -6px;
+      top: -8px;
+      right: -8px;
       cursor: nesw-resize;
     }
     .fmResizeHandle.sw {
-      bottom: -6px;
-      left: -6px;
+      bottom: -8px;
+      left: -8px;
       cursor: nesw-resize;
     }
     .fmResizeHandle.se {
-      bottom: -6px;
-      right: -6px;
+      bottom: -8px;
+      right: -8px;
       cursor: nwse-resize;
+    }
+    body.fmResizing,
+    body.fmResizing * {
+      user-select: none !important;
     }
     .fmNodeLabel {
       margin-top: 0.15cqw;
@@ -6239,7 +6271,10 @@
             ? opts.vTitle
             : '左右にドラッグして横幅を調整';
         handle.onpointerdown = (ev) => {
+          if (ev.button !== 0 && ev.pointerType === 'mouse') return;
           ev.stopPropagation();
+          ev.preventDefault();
+          const pointerId = ev.pointerId;
           const rect = stage.getBoundingClientRect();
           const startX = ev.clientX;
           const startY = ev.clientY;
@@ -6247,8 +6282,12 @@
           const origY = item.y;
           const origW = item.w || opts.defaultW;
           const origH = item.h || opts.defaultH;
-          handle.setPointerCapture(ev.pointerId);
+          try {
+            handle.setPointerCapture(pointerId);
+          } catch (e) {}
           const onMove = (mv) => {
+            if (mv.pointerId !== pointerId) return;
+            mv.preventDefault();
             if (hasV) {
               const dy = ((mv.clientY - startY) / rect.height) * 100;
               const deltaH = isTop ? -dy : dy;
@@ -6276,14 +6315,18 @@
               node.style.left = item.x + '%';
             }
           };
-          const onUp = () => {
-            handle.removeEventListener('pointermove', onMove);
-            handle.removeEventListener('pointerup', onUp);
-            handle.removeEventListener('pointercancel', onUp);
+          // ポインターがつまみから外れても追従するよう window で受ける（GAS の iframe でキャプチャが効かない場合の保険）。
+          const onUp = (up) => {
+            if (up.pointerId !== pointerId) return;
+            window.removeEventListener('pointermove', onMove, true);
+            window.removeEventListener('pointerup', onUp, true);
+            window.removeEventListener('pointercancel', onUp, true);
+            document.body.classList.remove('fmResizing');
           };
-          handle.addEventListener('pointermove', onMove);
-          handle.addEventListener('pointerup', onUp);
-          handle.addEventListener('pointercancel', onUp);
+          document.body.classList.add('fmResizing');
+          window.addEventListener('pointermove', onMove, true);
+          window.addEventListener('pointerup', onUp, true);
+          window.addEventListener('pointercancel', onUp, true);
         };
         node.append(handle);
       }
