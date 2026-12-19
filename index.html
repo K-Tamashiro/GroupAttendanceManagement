@@ -5278,11 +5278,33 @@
       return sundays;
     }
 
+    function resolveDemoGuestPart(preferred, aliases = [], iconKey = '', fallbackSection = '') {
+      const candidates = [preferred, ...aliases].map((s) => s.toLowerCase());
+      const byName = chairOrder.find((p) => candidates.includes(p.toLowerCase()));
+      if (byName) return byName;
+      if (iconKey) {
+        const byIcon = chairOrder.find((p) => partIconMap.get(p.toLowerCase()) === iconKey);
+        if (byIcon) return byIcon;
+      }
+      if (fallbackSection && chairSections[fallbackSection]?.length) {
+        return chairSections[fallbackSection][0];
+      }
+      return preferred;
+    }
+
     function buildDemoSchedule(membersList, selfName) {
       const today = new Date();
       const baseYear = today.getFullYear();
       const baseMonth = today.getMonth() + 1;
       const demoData = {};
+      const visitorPart = resolveDemoGuestPart('Cl', ['clarinet'], 'cl');
+      const extPart = resolveDemoGuestPart('Per', ['pe', 'perc'], 'per', '打');
+      const byPart = new Map();
+      for (const member of membersList) {
+        const part = member[0] || '';
+        if (!byPart.has(part)) byPart.set(part, []);
+        byPart.get(part).push(member[1]);
+      }
 
       for (let offset = 0; offset < 2; offset++) {
         const dt = new Date(baseYear, baseMonth - 1 + offset, 1);
@@ -5294,21 +5316,35 @@
           const isLast = sIdx === sundays.length - 1;
           const guests = [];
           if (isFirst) {
-            guests.push({ type: '見学', part: 'Cl', name: '見学者A', gender: '' });
+            guests.push({ type: '見学', part: visitorPart, name: '見学者A', gender: '' });
           }
           if (isLast) {
             guests.push(
-              { type: 'EXT', part: 'Per', name: 'エキストラA', gender: '' },
-              { type: 'EXT', part: 'Per', name: 'エキストラB', gender: '' },
+              { type: 'EXT', part: extPart, name: 'エキストラA', gender: '' },
+              { type: 'EXT', part: extPart, name: 'エキストラB', gender: '' },
             );
           }
-          const rows = membersList
-            .filter((member, k) => member[1] !== selfName && (k + sIdx + Number(dayStr.slice(-2))) % 4 !== 0)
-            .map((member, k) => ({
-              who: member[1],
-              status: k % 7 === 4 ? '× 不参加' : k % 7 === 2 ? '△ 未定' : '○ 参加',
-              memo: k === 0 ? '少し遅れます' : '',
-            }));
+          const rows = [];
+          let partIdx = 0;
+          for (const names of byPart.values()) {
+            const pattern = (partIdx + sIdx + offset) % 6;
+            names.forEach((who, i) => {
+              if (who === selfName) return;
+              let status = '○ 参加';
+              if (partIdx > 0 && names.length >= 2) {
+                if (i === 1 && pattern === 1) return;
+                if (i === 1 && pattern === 2) status = '△ 未定';
+                else if (i === 1 && pattern === 3) status = '× 不参加';
+                else if (i === 0 && pattern === 5) status = '× 不参加';
+              }
+              rows.push({
+                who,
+                status,
+                memo: partIdx === 0 && i === 0 ? '少し遅れます' : '',
+              });
+            });
+            partIdx++;
+          }
           demoData[dayStr] = [
             {
               title: '練習',
