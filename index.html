@@ -5555,6 +5555,18 @@
       loggedIn = true;
       actor = result.a;
       updateTitleEditable();
+      const loginForm = $('loginForm');
+      if (loginForm) {
+        try {
+          if (token && window.PasswordCredential && navigator.credentials?.store) {
+            navigator.credentials.store(new PasswordCredential(loginForm)).catch(() => {});
+          }
+        } catch (e) {}
+        loginForm.remove();
+        try {
+          history.replaceState(null, '', location.href.replace(/#.*$/, '') + '#app');
+        } catch (e) {}
+      }
       $('login').hidden = true;
       $('ident').textContent = actor.name + ' ・ ' + actor.level;
       $('thisMonth').hidden = false;
@@ -5648,6 +5660,10 @@
         .withSuccessHandler((result) => {
           document.body.inert = false;
           if (result.login) {
+            if (!$('loginForm')) {
+              location.reload();
+              return;
+            }
             loggedIn = false;
             actor = {};
             updateTitleEditable();
