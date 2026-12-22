@@ -1516,20 +1516,98 @@ function deleteFormation(token, name) {
   }
 }
 
+// 当日配置は1予定に複数（第1部・第2部…）登録できる。
+// 保存形式: formationLayout = { layouts: [ { id, name, memo, items, updatedAt }, ... ] }
+// 旧形式（{ memo, items, updatedAt } の単一配置）は読み込み時に1件の一覧として扱う。
+const MAX_EVENT_LAYOUTS = 20;
+const MAX_DAY_JSON_CHARS = 45000; // スプレッドシートの1セル上限（50,000文字）に余裕を持たせる
+
+function legacyEventLayoutName_(ev) {
+  return String((ev && ev.formation) || '').trim() || '当日配置';
+}
+
+function readEventLayouts_(ev) {
+  const raw = ev && ev.formationLayout;
+  if (!raw || typeof raw !== 'object') return [];
+  const fallback = legacyEventLayoutName_(ev);
+  if (Array.isArray(raw.layouts)) {
+    const used = new Set();
+    return raw.layouts
+      .filter((l) => l && typeof l === 'object' && Array.isArray(l.items))
+      .map((l, i) => {
+        let id = String(l.id || '').trim().slice(0, 40);
+        if (!id || used.has(id)) id = 'L' + (i + 1);
+        while (used.has(id)) id += '_';
+        used.add(id);
+        return {
+          id,
+          name: String(l.name || '').trim() || '第' + (i + 1) + '部',
+          memo: String(l.memo || ''),
+          items: l.items,
+          updatedAt: String(l.updatedAt || ''),
+        };
+      });
+  }
+  if (Array.isArray(raw.items)) {
+    return [
+      {
+        id: 'legacy',
+        name: String(raw.name || '').trim() || fallback,
+        memo: String(raw.memo || ''),
+        items: raw.items,
+        updatedAt: String(raw.updatedAt || ''),
+      },
+    ];
+  }
+  return [];
+}
+
+function writeEventLayouts_(ev, layouts) {
+  if (!layouts.length) {
+    delete ev.formationLayout;
+    return;
+  }
+  ev.formationLayout = {
+    layouts: layouts.map((l) => ({
+      id: l.id,
+      name: l.name,
+      memo: l.memo || '',
+      items: l.items || [],
+      updatedAt: l.updatedAt || '',
+    })),
+  };
+}
+
+function newEventLayoutId_(layouts) {
+  const used = new Set(layouts.map((l) => l.id));
+  let id;
+  do {
+    id = 'L' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+  } while (used.has(id));
+  return id;
+}
+
 function saveEventFormation(token, payload) {
   if (!payload || typeof payload !== 'object') throw Error('当日配置の情報を確認してください');
   const date = String(payload.date || '').trim();
   const idx = Number(payload.idx);
   const signature = String(payload.signature || '');
   const reset = !!payload.reset;
+  const remove = !!payload.delete;
+  const isNew = !!payload.isNew;
+  const layoutId = String(payload.layoutId || '').trim();
   const formation = String(payload.formation || '').trim();
+  const hasName = payload.name !== undefined && payload.name !== null;
+  const layoutName = hasName ? String(payload.name || '').trim() : '';
   const memo = String(payload.memo || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isInteger(idx) || idx < 0)
     throw Error('対象の予定を確認してください');
   if (formation.length > 40 || /[\x00-\x1f]/.test(formation))
     throw Error('フォーメーション名を確認してください');
+  if (layoutName.length > 40 || /[\x00-\x1f]/.test(layoutName))
+    throw Error('当日配置の名前は40文字以内で入力してください');
   if (memo.length > 200) throw Error('メモは200文字以内で入力してください');
-  const items = reset ? [] : validateFormationItems_(payload.items || []);
+  const items = reset || remove ? [] : validateFormationItems_(payload.items || []);
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
@@ -1561,28 +1639,57 @@ function saveEventFormation(token, payload) {
     const e = Array.isArray(list) ? list[idx] : null;
     if (rowNum < 0 || !e || (signature && JSON.stringify([e.title, e.time, e.place]) !== signature))
       throw Error('予定が変更されました。再読み込みしてください');
+    // ひな型（予定のフォーメーション名）の変更は、名前が指定されたときだけ行う。
     if (formation) e.formation = formation;
+    const layouts = readEventLayouts_(e);
+    const now = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm');
+    let savedLayoutId = '';
+    let logType = '当日配置保存';
+    let logExtra = '';
     if (reset) {
-      delete e.formationLayout;
+      layouts.length = 0;
+      logType = '当日配置リセット';
+    } else if (remove) {
+      const at = layoutId ? layouts.findIndex((l) => l.id === layoutId) : layouts.length ? 0 : -1;
+      if (at < 0) throw Error('削除する当日配置が見つかりません。再読み込みしてください');
+      logExtra = '（' + layouts[at].name + '）';
+      layouts.splice(at, 1);
+      logType = '当日配置削除';
     } else {
-      e.formationLayout = {
-        memo,
-        items,
-        updatedAt: Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd HH:mm'),
-      };
+      let target = null;
+      if (isNew) {
+        if (layouts.length >= MAX_EVENT_LAYOUTS)
+          throw Error('1つの予定に登録できる当日配置は' + MAX_EVENT_LAYOUTS + '件までです');
+      } else if (layoutId) {
+        target = layouts.find((l) => l.id === layoutId) || null;
+        if (!target) throw Error('対象の当日配置が見つかりません。再読み込みしてください');
+      } else if (layouts.length) {
+        // 旧クライアント（layoutId なし）は先頭の配置を更新する。
+        target = layouts[0];
+      }
+      if (!target) {
+        target = { id: newEventLayoutId_(layouts), name: '', memo: '', items: [], updatedAt: '' };
+        layouts.push(target);
+      }
+      const pos = layouts.indexOf(target);
+      target.name = layoutName || target.name || '第' + (pos + 1) + '部';
+      target.memo = memo;
+      target.items = items;
+      target.updatedAt = now;
+      savedLayoutId = target.id;
+      logExtra = '（' + target.name + '・配置' + items.length + '件）';
     }
-    sheet.getRange(rowNum, 1).setValue(JSON.stringify([date, list]));
+    writeEventLayouts_(e, layouts);
+    const json = JSON.stringify([date, list]);
+    if (json.length > MAX_DAY_JSON_CHARS)
+      throw Error('この日の予定データが大きくなりすぎるため保存できません。当日配置の数や配置アイテムを減らしてください');
+    sheet.getRange(rowNum, 1).setValue(json);
     try {
       dropDaysCache_(id);
     } catch (err) {}
-    appendLog_(
-      book,
-      reset ? '当日配置リセット' : '当日配置保存',
-      actor.name,
-      date + ' ' + e.title + (reset ? '' : '（配置' + items.length + '件）'),
-    );
+    appendLog_(book, logType, actor.name, date + ' ' + e.title + logExtra);
     SpreadsheetApp.flush();
-    return { date, idx, list };
+    return { date, idx, list, savedLayoutId, layouts: readEventLayouts_(e) };
   } finally {
     lock.releaseLock();
   }

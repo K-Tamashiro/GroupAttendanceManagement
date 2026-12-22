@@ -1874,6 +1874,62 @@
       padding: 6px 11px;
       font-size: 13px;
     }
+    .fmMatchLabel {
+      font-size: 12px;
+      font-weight: 800;
+      color: #154360;
+      white-space: nowrap;
+    }
+    .fmMatchLabel[hidden],
+    .fmControlsRow2 select[hidden],
+    .fmControlsRow2 button[hidden],
+    .fmControlsRow2 input[hidden] {
+      display: none !important;
+    }
+    /* 当日配置モード: 切替・追加・名前変更・名前・メモを1つのグループ行にまとめる */
+    .fmControlsRow2.dayLayoutMode {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px 6px;
+      background: #f4f8fb;
+      border: 1px solid #d5e2ea;
+      border-radius: 6px;
+      padding: 5px 8px;
+    }
+    .fmControlsRow2.dayLayoutMode #fmMatchSelect {
+      flex: 0 1 160px;
+      min-width: 110px;
+      max-width: 210px;
+    }
+    .fmControlsRow2.dayLayoutMode button {
+      flex: none;
+      white-space: nowrap;
+    }
+    .fmControlsRow2.dayLayoutMode #fmName {
+      flex: 0 1 170px;
+      min-width: 110px;
+      max-width: 220px;
+    }
+    .fmControlsRow2.dayLayoutMode #fmMemo {
+      flex: 1 1 200px;
+      min-width: 140px;
+    }
+    .fmControlsRow2 select,
+    .fmControlsRow2 button {
+      padding: 5px 8px;
+      font-size: 13px;
+    }
+    .fmPreviewMatchSelect {
+      max-width: min(260px, 60vw);
+      min-width: 0;
+      padding: 5px 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .fmPreviewMatchSelect[hidden] {
+      display: none !important;
+    }
     .fmControls {
       flex: none;
       display: grid;
@@ -2526,6 +2582,22 @@
       .fmControlsRow2 {
         grid-template-columns: 1fr 1fr;
       }
+      .fmControlsRow2.dayLayoutMode #fmMatchSelect {
+        flex: 1 1 110px;
+        max-width: none;
+      }
+      .fmControlsRow2.dayLayoutMode #fmName {
+        flex: 1 1 120px;
+        max-width: none;
+      }
+      .fmControlsRow2.dayLayoutMode #fmMemo {
+        flex: 1 1 100%;
+      }
+      .fmControlsRow2 select,
+      .fmControlsRow2 button {
+        padding: 6px 7px;
+        font-size: 12px;
+      }
       .fmControls select,
       .fmControls input,
       .fmControls button,
@@ -2910,6 +2982,7 @@
   ><div class="fmHead">
       <div class="fmHeadTitle"><b id="fmHeading">フォーメーション配置（A4横）</b><small id="fmModeBadge"></small></div>
       <div class="fmHeadActions">
+        <select id="fmPreviewMatchSelect" class="fmPreviewMatchSelect" aria-label="表示する当日配置（1部・2部など）" hidden></select>
         <button type="button" id="fmPrint">A4印刷</button>
         <button type="button" class="on" id="fmSave" hidden>保存</button>
         <button type="button" id="fmDelete" hidden>削除</button>
@@ -2922,7 +2995,11 @@
       <button type="button" id="fmNew" hidden>＋ 新規作成</button>
       <button type="button" id="fmResetEvent" hidden>ひな型に戻す</button>
     </div>
-    <div class="fmControlsRow2">
+    <div class="fmControlsRow2" id="fmControlsRow2">
+      <label class="fmMatchLabel" id="fmMatchLabel" for="fmMatchSelect" hidden>当日配置</label>
+      <select id="fmMatchSelect" aria-label="当日配置（1部・2部など）を選択" hidden></select>
+      <button type="button" id="fmAddMatch" hidden>＋ 追加</button>
+      <button type="button" id="fmRenameMatch" hidden>名前変更</button>
       <input type="text" id="fmName" maxlength="40" placeholder="フォーメーション名（例: 演奏会 / 練習A）">
       <input type="text" id="fmMemo" maxlength="200" placeholder="メモ（例: 座奏・依頼演奏・ひな壇あり）">
     </div>
@@ -4619,6 +4696,97 @@
       return p;
     }
 
+    // ---- 当日配置（1予定に複数: 第1部・第2部…） ----
+    const MAX_EVENT_LAYOUTS = 20;
+    // 旧形式 { memo, items } は1件の一覧として扱う。
+    function eventLayoutsOf(ev) {
+      const raw = ev && ev.formationLayout;
+      if (!raw || typeof raw !== 'object') return [];
+      const fallback = String(ev.formation || '').trim() || '当日配置';
+      if (Array.isArray(raw.layouts)) {
+        const used = new Set();
+        return raw.layouts
+          .filter((l) => l && typeof l === 'object' && Array.isArray(l.items))
+          .map((l, i) => {
+            let id = String(l.id || '').trim();
+            if (!id || used.has(id)) id = 'L' + (i + 1);
+            while (used.has(id)) id += '_';
+            used.add(id);
+            return {
+              id,
+              name: String(l.name || '').trim() || '第' + (i + 1) + '部',
+              memo: String(l.memo || ''),
+              items: l.items,
+              updatedAt: String(l.updatedAt || ''),
+            };
+          });
+      }
+      if (Array.isArray(raw.items)) {
+        return [
+          {
+            id: 'legacy',
+            name: String(raw.name || '').trim() || fallback,
+            memo: String(raw.memo || ''),
+            items: raw.items,
+            updatedAt: String(raw.updatedAt || ''),
+          },
+        ];
+      }
+      return [];
+    }
+    function setEventLayouts(ev, layouts) {
+      if (!layouts.length) {
+        delete ev.formationLayout;
+        return;
+      }
+      ev.formationLayout = {
+        layouts: layouts.map((l) => ({
+          id: l.id,
+          name: l.name,
+          memo: l.memo || '',
+          items: JSON.parse(JSON.stringify(l.items || [])),
+          updatedAt: l.updatedAt || '',
+        })),
+      };
+    }
+    function nextPartName(layouts) {
+      const used = new Set(layouts.map((l) => String(l.name || '').trim()));
+      let n = layouts.length + 1;
+      while (used.has('第' + n + '部')) n++;
+      return '第' + n + '部';
+    }
+    function newDemoLayoutId(layouts) {
+      const used = new Set(layouts.map((l) => l.id));
+      let id;
+      do {
+        id = 'D' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36);
+      } while (used.has(id));
+      return id;
+    }
+    // メイン画面・プレビューで選べる配置。当日配置があればそれ、無ければひな型。
+    function formationChoicesOf(ev) {
+      if (!ev) return [];
+      const layouts = eventLayoutsOf(ev);
+      if (layouts.length)
+        return layouts.map((l) => ({ key: 'L:' + l.id, label: l.name, layoutId: l.id, template: '' }));
+      const fm = String(ev.formation || '').trim();
+      if (fm && masterFormations.some((f) => f.name === fm))
+        return [{ key: 'T:' + fm, label: 'ひな型: ' + fm, layoutId: '', template: fm }];
+      return [];
+    }
+    // 見出し用: 場所と配置名を「場所 / 配置名」で並べる。同じ名前なら重複させない。
+    function joinPlaceAndName(place, name) {
+      const p = String(place || '').trim();
+      const n = String(name || '').trim();
+      if (p && n && p !== n) return p + ' / ' + n;
+      return n || p;
+    }
+    function fillFormationChoiceSelect(sel, choices, selectedKey) {
+      sel.replaceChildren();
+      for (const c of choices) sel.add(new Option(c.label, c.key));
+      sel.value = choices.some((c) => c.key === selectedKey) ? selectedKey : choices[0]?.key || '';
+    }
+
     function drawChairs(event) {
       $('chairList').replaceChildren();
       const fmBtn = $('chairFormation');
@@ -4631,14 +4799,23 @@
         return;
       }
       const fmName = String(event.formation || '').trim();
-      const hasLayout = !!(event.formationLayout && Array.isArray(event.formationLayout.items));
-      fmBtn.hidden = !fmName && !hasLayout;
+      const choices = formationChoicesOf(event);
+      const layouts = eventLayoutsOf(event);
+      const place = String(event.place || '').trim();
+      fmBtn.hidden = !choices.length;
       fmBtn.dataset.formation = fmName;
-      fmBtn.textContent = fmName
-        ? '配置: ' + fmName + (hasLayout ? '（当日版）' : '')
-        : hasLayout
-          ? '配置: 当日配置'
-          : '';
+      if (fmName) {
+        fmBtn.textContent =
+          '配置: ' +
+          joinPlaceAndName(place, fmName) +
+          (layouts.length > 1 ? '（当日版 ' + layouts.length + '件）' : layouts.length === 1 ? '（当日版）' : '');
+      } else if (layouts.length > 1) {
+        fmBtn.textContent = '配置: ' + joinPlaceAndName(place, '当日配置') + '（' + layouts.length + '件）';
+      } else if (layouts.length === 1) {
+        fmBtn.textContent = '配置: ' + joinPlaceAndName(place, layouts[0].name || '当日配置') + '（当日版）';
+      } else {
+        fmBtn.textContent = '';
+      }
       fmBtn.title = fmBtn.textContent ? fmBtn.textContent + ' をプレビュー' : '';
       const present = event.rows
         .slice()
@@ -6014,7 +6191,7 @@
         list.forEach((ev, i) => {
           const val = d + '|' + i;
           const fmTag = ev.formation ? ' [' + ev.formation + ']' : '';
-          const customTag = ev.formationLayout ? ' ★' : '';
+          const customTag = eventLayoutsOf(ev).length ? ' ★' : '';
           const text = formatEventDateLabel(d) + ' ' + ev.title + (ev.place ? ' ' + ev.place : '') + fmTag + customTag;
           sel.add(new Option(text, val));
         });
@@ -6190,19 +6367,151 @@
       sel.value = selectedName && masterFormations.some((f) => f.name === selectedName) ? selectedName : '';
     }
 
-    function loadFormationIntoDraft(name, eventTarget = null) {
+    // 当日配置モードで編集中の配置。layoutId が空なら未保存の新規配置。
+    let fmMatchId = '';
+    let fmMatchNew = false;
+    // プレビュー中に表示している選択肢キー（'L:<id>' または 'T:<ひな型名>'）
+    let fmPreviewKey = '';
+
+    function templateItemsFor(ev) {
+      const baseName = String(ev?.formation || '').trim();
+      const found = baseName ? masterFormations.find((f) => f.name === baseName) : null;
+      return found
+        ? { memo: found.memo || '', items: JSON.parse(JSON.stringify(found.items || [])), found }
+        : { memo: '', items: [], found: null };
+    }
+
+    function draftFromLayout(ev, layout) {
+      fmMatchId = layout.id;
+      fmMatchNew = false;
+      fmDraft = {
+        prevName: ev.formation || '',
+        name: layout.name,
+        memo: layout.memo || '',
+        items: JSON.parse(JSON.stringify(layout.items || [])),
+      };
+    }
+
+    function draftNewPart(ev, layouts) {
+      const t = templateItemsFor(ev);
+      fmMatchId = '';
+      fmMatchNew = true;
+      fmDraft = {
+        prevName: ev.formation || '',
+        name: nextPartName(layouts),
+        memo: layouts.length ? '' : t.memo,
+        items: layouts.length ? JSON.parse(JSON.stringify(t.items)) : t.items,
+      };
+    }
+
+    // 当日配置モードで名前入力欄（#fmName）を表示して編集中か。
+    let fmNameEditing = false;
+
+    function setMatchNameEditing(on, focus = false) {
+      fmNameEditing = !!on;
+      renderMatchSelectors();
+      if (fmNameEditing && focus) {
+        $('fmName').focus();
+        $('fmName').select();
+      }
+    }
+
+    // 入力中の名前を切替コンボの表示にも反映する。
+    function syncMatchOptionText() {
+      if (!fmEventTarget || fmPreviewOnly) return;
+      const sel = $('fmMatchSelect');
+      const opt = sel.options[sel.selectedIndex];
+      if (!opt) return;
+      const layouts = eventLayoutsOf(currentFormationEvent());
+      const typed = $('fmName').value.trim();
+      if (fmMatchNew) opt.textContent = (typed || fmDraft?.name || nextPartName(layouts)) + '（未保存）';
+      else opt.textContent = typed || opt.textContent;
+    }
+
+    function renderMatchSelectors() {
+      const ev = currentFormationEvent();
+      const row = $('fmControlsRow2');
+      const prevSel = $('fmPreviewMatchSelect');
+      const dayMode = !!ev && !fmPreviewOnly;
+      row.classList.toggle('dayLayoutMode', dayMode);
+      $('fmMatchLabel').hidden = !dayMode;
+      $('fmMatchSelect').hidden = !dayMode;
+      if (!ev) {
+        prevSel.hidden = true;
+        $('fmAddMatch').hidden = true;
+        $('fmRenameMatch').hidden = true;
+        $('fmName').hidden = false;
+        fmNameEditing = false;
+        return;
+      }
+      const layouts = eventLayoutsOf(ev);
+      if (fmPreviewOnly) {
+        $('fmAddMatch').hidden = true;
+        $('fmRenameMatch').hidden = true;
+        fmNameEditing = false;
+        const choices = formationChoicesOf(ev);
+        fillFormationChoiceSelect(prevSel, choices, fmPreviewKey);
+        fmPreviewKey = prevSel.value;
+        prevSel.hidden = choices.length < 2;
+        return;
+      }
+      prevSel.hidden = true;
+      const editable = isFormationEditable();
+      $('fmAddMatch').hidden = !editable;
+      $('fmRenameMatch').hidden = !editable;
+      if (!editable) fmNameEditing = false;
+      // 当日配置モードでは名前は切替コンボに表示されるため、編集中以外は入力欄を隠す。
+      $('fmName').hidden = !(editable && fmNameEditing);
+      $('fmRenameMatch').textContent = fmNameEditing ? '確定' : '名前変更';
+      const sel = $('fmMatchSelect');
+      sel.replaceChildren();
+      layouts.forEach((l) => sel.add(new Option(l.name, l.id)));
+      if (fmMatchNew) sel.add(new Option((fmDraft?.name || nextPartName(layouts)) + '（未保存）', '__new__'));
+      sel.value = fmMatchNew ? '__new__' : fmMatchId;
+      if (!sel.value && sel.options.length) sel.selectedIndex = 0;
+      $('fmAddMatch').hidden = !isFormationEditable();
+      $('fmAddMatch').disabled = layouts.length >= MAX_EVENT_LAYOUTS;
+    }
+
+    // layoutId: 当日配置の id、'__new__' で新規、'' で先頭（無ければ新規）
+    function loadFormationIntoDraft(name, eventTarget = null, layoutId = '') {
       fmEventTarget = eventTarget;
+      fmNameEditing = false;
       const ev = currentFormationEvent();
       const baseName = name || (ev?.formation || '');
       const found = baseName ? masterFormations.find((f) => f.name === baseName) : null;
-      if (ev && ev.formationLayout && Array.isArray(ev.formationLayout.items) && (!name || name === ev.formation)) {
-        fmDraft = {
-          prevName: ev.formation || '',
-          name: ev.formation || found?.name || '',
-          memo: ev.formationLayout.memo !== undefined ? ev.formationLayout.memo : found?.memo || '',
-          items: JSON.parse(JSON.stringify(ev.formationLayout.items)),
-        };
+      let selectName = found ? found.name : '';
+      if (ev) {
+        const layouts = eventLayoutsOf(ev);
+        if (fmPreviewOnly) {
+          const choices = formationChoicesOf(ev);
+          let choice = choices.find((c) => c.key === fmPreviewKey) || null;
+          if (layoutId) choice = choices.find((c) => c.layoutId === layoutId) || choice;
+          if (!choice) choice = choices[0] || null;
+          fmPreviewKey = choice ? choice.key : '';
+          if (choice && choice.layoutId) {
+            const layout = layouts.find((l) => l.id === choice.layoutId) || layouts[0];
+            draftFromLayout(ev, layout);
+          } else {
+            const t = templateItemsFor(ev);
+            fmMatchId = '';
+            fmMatchNew = false;
+            fmDraft = {
+              prevName: ev.formation || '',
+              name: t.found ? t.found.name : String(ev.formation || ''),
+              memo: t.memo,
+              items: t.items,
+            };
+          }
+        } else if (layoutId === '__new__' || !layouts.length) {
+          draftNewPart(ev, layouts);
+        } else {
+          const layout = layouts.find((l) => l.id === layoutId) || layouts[0];
+          draftFromLayout(ev, layout);
+        }
       } else if (found) {
+        fmMatchId = '';
+        fmMatchNew = false;
         fmDraft = {
           prevName: found.name,
           name: found.name,
@@ -6210,6 +6519,8 @@
           items: JSON.parse(JSON.stringify(found.items || [])),
         };
       } else {
+        fmMatchId = '';
+        fmMatchNew = false;
         fmDraft = {
           prevName: '',
           name: baseName || '',
@@ -6221,7 +6532,7 @@
       $('fmName').value = fmDraft.name;
       $('fmMemo').value = fmDraft.memo;
       $('fmNotice').textContent = '';
-      renderFormationSelectList(found ? found.name : '');
+      renderFormationSelectList(selectName);
       populateFormationEventSelect(ev ? fmEventTarget.date + '|' + fmEventTarget.idx : '');
       updateFormationControlsState();
       renderFormationStage();
@@ -6230,31 +6541,46 @@
     function updateFormationControlsState() {
       const editable = isFormationEditable();
       const ev = currentFormationEvent();
+      const layouts = ev ? eventLayoutsOf(ev) : [];
       $('formationDialog').classList.toggle('previewOnly', fmPreviewOnly);
       $('fmWorkspace').classList.toggle('readonly', !editable);
       if (fmPreviewOnly) {
         const datePrefix = ev ? formatEventDateLabel(fmEventTarget.date) + ' ' : '';
-        $('fmHeading').textContent = datePrefix + (fmDraft?.name || 'フォーメーション配置');
+        const placeLabel = String(ev?.place || '').trim();
+        const layoutName = String(fmDraft?.name || '').trim();
+        const titleBody = joinPlaceAndName(placeLabel, layoutName) || 'フォーメーション配置';
+        $('fmHeading').textContent = datePrefix + titleBody;
         $('fmModeBadge').textContent = fmDraft?.memo || '';
       } else if (ev) {
         $('fmHeading').textContent = '当日配置: ' + formatEventDateLabel(fmEventTarget.date) + ' ' + ev.title;
-        $('fmModeBadge').textContent = editable ? (ev.formationLayout ? '当日配置保存済' : 'ひな型から作成中') : '閲覧モード';
+        $('fmModeBadge').textContent = editable
+          ? fmMatchNew
+            ? layouts.length
+              ? '新しい配置（未保存）'
+              : 'ひな型から作成中'
+            : '当日配置保存済（' + layouts.length + '件）'
+          : '閲覧モード';
       } else {
         $('fmHeading').textContent = 'フォーメーション配置（A4横）';
         $('fmModeBadge').textContent = editable ? 'マスター編集' : '閲覧モード';
       }
       $('fmNew').hidden = !editable || !!ev;
-      $('fmResetEvent').hidden = !editable || !ev || !ev.formationLayout;
+      $('fmResetEvent').hidden = !editable || !ev || !layouts.length;
+      $('fmResetEvent').textContent = layouts.length > 1 ? 'すべてひな型に戻す' : 'ひな型に戻す';
       $('fmSave').hidden = !editable;
       $('fmSave').textContent = ev ? '当日配置を保存' : '保存';
-      $('fmDelete').hidden = !editable || !!ev || !fmDraft?.prevName;
-      $('fmName').readOnly = !editable || !!ev;
+      // 当日配置モードでは、保存済みの配置を選んでいるとき「この配置を削除」を出す。
+      $('fmDelete').hidden = ev ? !editable || fmMatchNew || !fmMatchId : !editable || !fmDraft?.prevName;
+      $('fmDelete').textContent = ev ? 'この配置を削除' : '削除';
+      $('fmName').readOnly = !editable;
+      $('fmName').placeholder = ev ? '当日配置の名前（例: 第1部 / 第2部）' : 'フォーメーション名（例: 演奏会 / 練習A）';
       $('fmMemo').readOnly = !editable;
       $('fmGuideText').textContent = !editable
         ? '登録済みのフォーメーション配置を閲覧しています（A4印刷可能）。'
         : ev
-          ? '上の参加メンバーをステージまたは既存アイコン上へドラッグして当日の席を配置できます。'
+          ? '「＋ 追加」で第2部などを追加できます。上の参加メンバーをステージまたは既存アイコン上へドラッグして当日の席を配置できます。'
           : '左ペインからアイコンを壇上エリアへドラッグ＆ドロップ（またはクリック）して配置します。';
+      renderMatchSelectors();
       renderFormationMemberStock();
       updateFormationInspector();
     }
@@ -6666,26 +6992,85 @@
       updateFormationInspector();
     }
 
-    function openFormationDialog(targetName = '', fromEvent = false, previewOnly = false, eventTarget = null) {
+    function openFormationDialog(targetName = '', fromEvent = false, previewOnly = false, eventTarget = null, choiceKey = '') {
       fmReturnToEvent = !!fromEvent;
       fmPreviewOnly = !!previewOnly;
+      fmPreviewKey = choiceKey || '';
       const initialName =
         targetName ||
         (!eventTarget && data[date]?.[idx]?.formation && masterFormations.some((f) => f.name === data[date][idx].formation)
           ? data[date][idx].formation
           : masterFormations[0]?.name || '');
       if (!fmPreviewOnly) renderFormationPalette();
-      loadFormationIntoDraft(eventTarget ? targetName : initialName, eventTarget);
+      let layoutId = '';
+      if (eventTarget && fmPreviewKey.startsWith('L:')) layoutId = fmPreviewKey.slice(2);
+      loadFormationIntoDraft(eventTarget ? targetName : initialName, eventTarget, layoutId);
       $('formationDialog').showModal();
       if (!iconsLoaded) loadDisplayIcons(true);
     }
 
-    $('openFormation').onclick = () => openFormationDialog('', false, false, null);
+    $('openFormation').onclick = () => {
+      const ev = data[date]?.[idx];
+      if (ev) {
+        openFormationDialog(ev.formation || '', false, false, { date, idx });
+      } else {
+        openFormationDialog('', false, false, null);
+      }
+    };
     $('editFormationsFromEvent').onclick = () => openFormationDialog(v('eventFormation'), true, false, null);
     $('chairFormation').onclick = () => {
-      const name = $('chairFormation').dataset.formation || '';
       const ev = data[date]?.[idx];
-      if (name || ev?.formationLayout) openFormationDialog(name, false, true, ev ? { date, idx } : null);
+      if (!ev) return;
+      const choices = formationChoicesOf(ev);
+      if (!choices.length) return;
+      // 先頭（最初の当日配置、無ければひな型）でプレビューを開き、切り替えはプレビュー内で行う。
+      const choice = choices[0];
+      const key = choice.key;
+      openFormationDialog(choice.template || ev.formation || '', false, true, { date, idx }, key);
+    };
+    $('fmPreviewMatchSelect').onchange = () => {
+      const ev = currentFormationEvent();
+      if (!ev || !fmPreviewOnly) return;
+      fmPreviewKey = $('fmPreviewMatchSelect').value;
+      loadFormationIntoDraft(ev.formation || '', fmEventTarget, fmPreviewKey.startsWith('L:') ? fmPreviewKey.slice(2) : '');
+    };
+    $('fmMatchSelect').onchange = () => {
+      const ev = currentFormationEvent();
+      if (!ev || fmPreviewOnly) return;
+      const val = $('fmMatchSelect').value;
+      if (val === '__new__') return;
+      if (fmMatchNew && !confirm('未保存の新しい配置を破棄して切り替えますか？')) {
+        renderMatchSelectors();
+        return;
+      }
+      loadFormationIntoDraft(ev.formation || '', fmEventTarget, val);
+    };
+    $('fmAddMatch').onclick = () => {
+      const ev = currentFormationEvent();
+      if (!ev || !isFormationEditable()) return;
+      const layouts = eventLayoutsOf(ev);
+      if (layouts.length >= MAX_EVENT_LAYOUTS) {
+        $('fmNotice').textContent = '1つの予定に登録できる当日配置は' + MAX_EVENT_LAYOUTS + '件までです';
+        return;
+      }
+      if (fmMatchNew && layouts.length && !confirm('未保存の新しい配置を破棄して、さらに新しい配置を作りますか？')) return;
+      loadFormationIntoDraft(ev.formation || '', fmEventTarget, '__new__');
+      $('fmNotice').textContent =
+        '新しい当日配置「' + fmDraft.name + '」を作成しました' +
+        (layouts.length && ev.formation ? '（ひな型「' + ev.formation + '」から開始）' : '') +
+        '。編集して「当日配置を保存」を押してください';
+      setMatchNameEditing(true, true);
+    };
+    $('fmRenameMatch').onclick = () => {
+      if (!fmEventTarget || !isFormationEditable()) return;
+      setMatchNameEditing(!fmNameEditing, !fmNameEditing);
+    };
+    $('fmName').onkeydown = (e) => {
+      if (e.key !== 'Enter' || e.isComposing) return;
+      if (!fmEventTarget || fmPreviewOnly || !fmNameEditing) return;
+      e.preventDefault();
+      setMatchNameEditing(false);
+      $('fmRenameMatch').focus();
     };
     $('closeFormation').onclick = () => $('formationDialog').close();
     $('fmEventSelect').onchange = () => {
@@ -6706,9 +7091,11 @@
       if (fmEventTarget) {
         const found = masterFormations.find((f) => f.name === selected);
         if (!found) return;
+        // 当日配置の名前（第1部など）は残し、配置内容だけひな型から取り込む。
+        const keepName = fmDraft?.name || '';
         fmDraft = {
           prevName: found.name,
-          name: found.name,
+          name: keepName || found.name,
           memo: found.memo || '',
           items: JSON.parse(JSON.stringify(found.items || [])),
         };
@@ -6729,7 +7116,8 @@
     $('fmResetEvent').onclick = () => {
       const ev = currentFormationEvent();
       if (!isFormationEditable() || !ev || !ev.formationLayout) return;
-      if (!confirm('この日の当日配置をリセットし、元のひな型に戻しますか？')) return;
+      const nLayouts = eventLayoutsOf(ev).length;
+      if (!confirm(nLayouts > 1 ? 'この日の当日配置 ' + nLayouts + '件をすべて削除し、元のひな型に戻しますか？' : 'この日の当日配置をリセットし、元のひな型に戻しますか？')) return;
       if (rehearsal) {
         delete ev.formationLayout;
         loadFormationIntoDraft(ev.formation || '', fmEventTarget);
@@ -6762,6 +7150,7 @@
     };
     $('fmName').oninput = () => {
       if (fmDraft) fmDraft.name = $('fmName').value;
+      syncMatchOptionText();
     };
     $('fmMemo').oninput = () => {
       if (fmDraft) fmDraft.memo = $('fmMemo').value;
@@ -6923,7 +7312,10 @@
     $('fmPrint').onclick = () => {
       const ev = currentFormationEvent();
       const prefix = ev ? formatEventDateLabel(fmEventTarget.date) + ' ' : '';
-      $('fmPrintTitle').textContent = prefix + (v('fmName') || 'フォーメーション配置');
+      const placeLabel = String(ev?.place || '').trim();
+      const layoutName = String(v('fmName') || fmDraft?.name || '').trim();
+      const titleBody = joinPlaceAndName(placeLabel, layoutName) || 'フォーメーション配置';
+      $('fmPrintTitle').textContent = prefix + titleBody;
       $('fmPrintMemo').textContent = v('fmMemo');
       document.body.classList.add('printingFormation');
       const cleanup = () => {
@@ -6939,26 +7331,56 @@
       const ev = currentFormationEvent();
       const memo = v('fmMemo');
       if (ev && fmEventTarget) {
-        const fmName = v('fmName') || ev.formation || '';
+        const layouts = eventLayoutsOf(ev);
+        const matchName = v('fmName').trim() || (fmMatchNew ? nextPartName(layouts) : '');
+        if (!matchName) {
+          $('fmNotice').textContent = '当日配置の名前を入力してください';
+          setMatchNameEditing(true, true);
+          return;
+        }
+        fmNameEditing = false;
+        if (fmMatchNew && layouts.length >= MAX_EVENT_LAYOUTS) {
+          $('fmNotice').textContent = '1つの予定に登録できる当日配置は' + MAX_EVENT_LAYOUTS + '件までです';
+          return;
+        }
         const payload = {
           date: fmEventTarget.date,
           idx: fmEventTarget.idx,
           signature: signature(ev),
-          formation: fmName,
+          layoutId: fmMatchNew ? '' : fmMatchId,
+          isNew: fmMatchNew,
+          name: matchName,
           memo,
           items: fmDraft.items,
         };
+        const afterSave = (savedId) => {
+          const nextEv = currentFormationEvent();
+          const saved = eventLayoutsOf(nextEv);
+          const id = saved.some((l) => l.id === savedId) ? savedId : saved[saved.length - 1]?.id || '';
+          loadFormationIntoDraft(nextEv?.formation || '', fmEventTarget, id);
+          populateFormationEventSelect(fmEventTarget.date + '|' + fmEventTarget.idx);
+          render();
+        };
         if (rehearsal) {
-          if (fmName) ev.formation = fmName;
-          ev.formationLayout = {
+          const next = layouts.slice();
+          let target = fmMatchNew ? null : next.find((l) => l.id === fmMatchId) || null;
+          if (!fmMatchNew && !target) {
+            $('fmNotice').textContent = '対象の当日配置が見つかりません';
+            return;
+          }
+          if (!target) {
+            target = { id: newDemoLayoutId(next) };
+            next.push(target);
+          }
+          Object.assign(target, {
+            name: matchName,
             memo,
             items: JSON.parse(JSON.stringify(fmDraft.items)),
             updatedAt: 'デモ',
-          };
-          populateFormationEventSelect(fmEventTarget.date + '|' + fmEventTarget.idx);
-          updateFormationControlsState();
-          render();
-          $('fmNotice').textContent = 'デモに当日配置を保存しました（本番データは変更されません）';
+          });
+          setEventLayouts(ev, next);
+          afterSave(target.id);
+          $('fmNotice').textContent = 'デモに当日配置「' + matchName + '」を保存しました（本番データは変更されません）';
           return;
         }
         $('fmNotice').textContent = '当日配置を保存中…';
@@ -6971,10 +7393,9 @@
           .withSuccessHandler((res) => {
             $('formationDialog').inert = false;
             if (res?.date && Array.isArray(res.list)) data[res.date] = res.list;
-            populateFormationEventSelect(fmEventTarget.date + '|' + fmEventTarget.idx);
-            updateFormationControlsState();
-            render();
-            $('fmNotice').textContent = '当日配置を保存しました（' + formatEventDateLabel(fmEventTarget.date) + '）';
+            afterSave(res?.savedLayoutId || '');
+            $('fmNotice').textContent =
+              '当日配置「' + matchName + '」を保存しました（' + formatEventDateLabel(fmEventTarget.date) + '）';
           })
           .saveEventFormation(token, payload);
         return;
@@ -7041,7 +7462,50 @@
         .saveFormation(token, payload);
     };
     $('fmDelete').onclick = () => {
-      if (!actor.schedule || !fmDraft?.prevName) return;
+      if (!actor.schedule || !fmDraft) return;
+      const ev = currentFormationEvent();
+      if (ev && fmEventTarget) {
+        if (!isFormationEditable() || fmMatchNew || !fmMatchId) return;
+        const layouts = eventLayoutsOf(ev);
+        const layout = layouts.find((l) => l.id === fmMatchId);
+        if (!layout) return;
+        if (!confirm('当日配置「' + layout.name + '」を削除しますか？')) return;
+        const afterDelete = () => {
+          const nextEv = currentFormationEvent();
+          const rest = eventLayoutsOf(nextEv);
+          const pos = Math.min(layouts.indexOf(layout), Math.max(0, rest.length - 1));
+          loadFormationIntoDraft(nextEv?.formation || '', fmEventTarget, rest[pos]?.id || '');
+          render();
+        };
+        if (rehearsal) {
+          setEventLayouts(ev, layouts.filter((l) => l.id !== layout.id));
+          afterDelete();
+          $('fmNotice').textContent = 'デモから当日配置「' + layout.name + '」を削除しました';
+          return;
+        }
+        $('fmNotice').textContent = '削除中…';
+        $('formationDialog').inert = true;
+        google.script.run
+          .withFailureHandler((err) => {
+            $('formationDialog').inert = false;
+            $('fmNotice').textContent = err.message;
+          })
+          .withSuccessHandler((res) => {
+            $('formationDialog').inert = false;
+            if (res?.date && Array.isArray(res.list)) data[res.date] = res.list;
+            afterDelete();
+            $('fmNotice').textContent = '当日配置「' + layout.name + '」を削除しました';
+          })
+          .saveEventFormation(token, {
+            date: fmEventTarget.date,
+            idx: fmEventTarget.idx,
+            signature: signature(ev),
+            layoutId: layout.id,
+            delete: true,
+          });
+        return;
+      }
+      if (!fmDraft.prevName) return;
       const target = fmDraft.prevName;
       if (!confirm('フォーメーション「' + target + '」を削除しますか？')) return;
       if (rehearsal) {
